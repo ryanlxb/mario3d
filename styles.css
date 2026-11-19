@@ -1,0 +1,51 @@
+:root {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #8fd0ff;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+#app,
+#app canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#hud,
+#help {
+  position: fixed;
+  z-index: 10;
+  color: #102a43;
+  background: rgba(255, 255, 255, 0.72);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 14px;
+  line-height: 1.4;
+  pointer-events: none;
+  user-select: none;
+}
+
+#hud {
+  top: 12px;
+  left: 12px;
+  display: flex;
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+#help {
+  bottom: 12px;
+  left: 12px;
+  opacity: 0.85;
+}

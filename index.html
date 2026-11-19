@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mario3D — 低多边形平台跳跃</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./assets/vendor/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="hud" aria-live="off">
+    <span id="hud-state">running</span>
+    <span id="hud-respawns">respawns 0</span>
+    <span id="hud-time">0.00s</span>
+  </div>
+  <div id="help">WASD / 方向键移动 · Space 跳跃 · R 重开</div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
