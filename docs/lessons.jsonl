@@ -1,0 +1,2 @@
+{"card": "2", "title": "[1] 确定性模拟核心 + 关卡数据", "at": 1795083758.6440299, "attempts": 2, "failure_reason": "reject:scope", "adr": "docs/adr/2-1-确定性模拟核心-关卡数据.md", "check": "tests/regression/test_card_2.py", "status": "open"}
+{"card": "3", "title": "3", "at": 1795083779.129502, "attempts": 2, "failure_reason": "reject:code", "adr": "docs/adr/3-3.md", "check": "tests/regression/test_card_3.py", "status": "open"}

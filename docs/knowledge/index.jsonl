@@ -1,0 +1,4 @@
+{"id": "2-adr", "type": "adr", "scope": {"paths": ["src/sim/index.js", "src/sim/physics.js", "src/input/keys.js", "assets/levels/level1.json"]}, "summary": "[1] 确定性模拟核心 + 关卡数据", "ref": "docs/adr/2-1-确定性模拟核心-关卡数据.md", "status": "proposed", "at": 1795083758.644635}
+{"id": "2-check", "type": "check", "scope": {"paths": ["src/sim/index.js", "src/sim/physics.js", "src/input/keys.js", "assets/levels/level1.json"]}, "summary": "回归检查：reject:scope", "ref": "tests/regression/test_card_2.py", "check": "python3 -m pytest -q tests/regression/test_card_2.py", "status": "open", "at": 1795083758.644751}
+{"id": "3-adr", "type": "adr", "scope": {"paths": []}, "summary": "3", "ref": "docs/adr/3-3.md", "status": "proposed", "at": 1795083779.129695}
+{"id": "3-check", "type": "check", "scope": {"paths": []}, "summary": "回归检查：reject:code", "ref": "tests/regression/test_card_3.py", "check": "python3 -m pytest -q tests/regression/test_card_3.py", "status": "open", "at": 1795083779.129743}
