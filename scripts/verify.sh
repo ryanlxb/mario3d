@@ -20,7 +20,7 @@ if [ -n "${TESTS:-}" ]; then
     esac
   done
 else
-  if [ -d tests/unit ]; then run node --test tests/unit; fi
+  if compgen -G "tests/unit/*.test.js" >/dev/null; then run node --test tests/unit/*.test.js; fi
   if compgen -G "specs/*/acceptance/*.test.js" >/dev/null; then
     run node --test specs/*/acceptance/*.test.js
   fi
