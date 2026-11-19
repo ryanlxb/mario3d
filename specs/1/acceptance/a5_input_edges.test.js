@@ -14,3 +14,13 @@ test('A5 左右抵消、空中跳跃无效、状态量有限', () => {
   step(w2, { jump: true }, 1 / 120);
   assert.ok(snapshot(w2).player.vy <= 0.01, '空中按键不得产生向上速度');
 });
+
+test('A5b 144Hz 单帧跳跃不丢：零固定步的帧也要缓冲', () => {
+  const w = createWorld(clone(FLAT));
+  for (let i = 0; i < 12; i++) step(w, {}, 1 / 120);
+  w.accumulator = 0;
+  step(w, { jump: true }, 1 / 144);   // < 1/120，不会跑固定步
+  step(w, {}, 1 / 120);               // 下一帧应消费缓冲并起跳
+  const s = snapshot(w);
+  assert.ok(s.player.vy > 0 || s.player.y > FLAT.spawn.y + 0.01, JSON.stringify(s.player));
+});
