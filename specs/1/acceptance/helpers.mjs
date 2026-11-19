@@ -4,6 +4,15 @@ export const FLAT = {
   platforms: [{ x: 10, y: -0.5, z: 0, w: 40, h: 1, d: 10 }],
 };
 
+export const WALL = {
+  spawn: { x: 0, y: 0.8, z: 0 },
+  goal: { x: 99, y: 0, z: 0, r: 1 },
+  platforms: [
+    { x: 0, y: -0.5, z: 0, w: 20, h: 1, d: 8 },
+    { x: 5, y: 1.5, z: 0, w: 1, h: 4, d: 4 },
+  ],
+};
+
 export const HIGH = {
   spawn: { x: 0, y: 5, z: 0 },
   goal: { x: 99, y: 0, z: 0, r: 1 },
