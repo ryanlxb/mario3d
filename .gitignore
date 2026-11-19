@@ -2,3 +2,7 @@ VERIFY.log
 verdict.json
 __pycache__/
 .pytest_cache/
+
+artifacts/
+
+node_modules/

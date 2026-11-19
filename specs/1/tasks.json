@@ -1,0 +1,78 @@
+{
+  "parent": "1",
+  "project": "mario3d",
+  "contracts": [
+    {
+      "name": "SimAPI",
+      "kind": "module",
+      "owner_file": "src/sim/index.js",
+      "exports": [
+        "createWorld",
+        "step",
+        "snapshot"
+      ]
+    },
+    {
+      "name": "WorldSnapshot",
+      "kind": "struct",
+      "owner_file": "src/sim/index.js",
+      "fields": [
+        "state",
+        "player",
+        "respawns",
+        "elapsedMs",
+        "stepCount"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "1.1",
+      "title": "确定性模拟核心 + 关卡数据",
+      "files": [
+        "src/sim/index.js",
+        "src/sim/physics.js",
+        "src/input/keys.js",
+        "assets/levels/level1.json"
+      ],
+      "acceptance": [
+        "acceptance/a1_reach_goal.test.js",
+        "acceptance/a2_fall_respawn.test.js",
+        "acceptance/a3_collision.test.js",
+        "acceptance/a4_frame_independence.test.js",
+        "acceptance/a5_input_edges.test.js",
+        "acceptance/a6_restart.test.js"
+      ],
+      "contract_uses": [
+        "SimAPI",
+        "WorldSnapshot"
+      ],
+      "deps": [],
+      "complexity": "high",
+      "summary": "固定 1/120s 步长的世界推进、AABB 碰撞、跳跃/重生/胜利/重开；导出 createWorld/step/snapshot，浏览器与 Node 共用。"
+    },
+    {
+      "id": "1.2",
+      "title": "three.js 渲染、输入与浏览器入口",
+      "files": [
+        "index.html",
+        "styles.css",
+        "src/main.js",
+        "src/render/scene.js",
+        "src/render/camera.js"
+      ],
+      "acceptance": [
+        "acceptance/a7_browser_boot.test.js"
+      ],
+      "contract_uses": [
+        "SimAPI",
+        "WorldSnapshot"
+      ],
+      "deps": [
+        "1.1"
+      ],
+      "complexity": "high",
+      "summary": "加载 level1，three.js 场景与第三人称跟随相机，键盘输入驱动模拟，暴露 window.__MARIO3D__.snapshot()，页面无外部请求。 three.js 已 vendor 到 assets/vendor/three.module.js（不要依赖 node_modules）。"
+    }
+  ]
+}
