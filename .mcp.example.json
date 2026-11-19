@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "board": {
+      "command": "python3",
+      "args": [
+        "/ABS/PATH/agent-sdlc/harness/mcp_board.py",
+        "--db",
+        "/ABS/PATH/agent-sdlc/harness/board.db"
+      ]
+    },
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${GITHUB_TOKEN}"
+      }
+    }
+  }
+}
