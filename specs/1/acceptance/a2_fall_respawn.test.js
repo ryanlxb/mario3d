@@ -5,14 +5,18 @@ import { FLAT, clone } from './helpers.mjs';
 
 test('A2 坠落进入 respawning，0.5s 后回出生点并计数', () => {
   const w = createWorld(clone(FLAT));
-  w.player.x = 10; w.player.y = 5; w.player.vy = 0;
+  w.player.x = 100; w.player.y = 5; w.player.vy = 0;
   let seen = false;
   for (let i = 0; i < 120 * 3; i++) {
     step(w, {}, 1 / 120);
     if (snapshot(w).state === 'respawning') { seen = true; break; }
   }
   assert.ok(seen, '应进入 respawning');
-  for (let i = 0; i < 120 * 0.6; i++) step(w, { right: true }, 1 / 120);
+  // 重生期间输入必须被忽略：位置停在坠落点
+  for (let i = 0; i < 120 * 0.45; i++) step(w, { right: true }, 1 / 120);
+  assert.equal(snapshot(w).player.x, 100);
+  // 空输入完成剩余的重生计时
+  for (let i = 0; i < 120 * 0.1; i++) step(w, {}, 1 / 120);
   const s = snapshot(w);
   assert.equal(s.state, 'running');
   assert.equal(s.respawns, 1);
