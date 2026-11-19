@@ -24,3 +24,12 @@ test('A2 坠落进入 respawning，0.5s 后回出生点并计数', () => {
   assert.equal(s.player.vx, 0);
   assert.equal(s.player.vy, 0);
 });
+
+test('A2b 终点 xz 下方坠落不得判赢', () => {
+  const w = createWorld(clone(FLAT));
+  w.player.x = FLAT.goal.x; w.player.z = FLAT.goal.z;
+  w.player.y = -10.5; w.player.vy = -30;
+  step(w, {}, 1 / 120);
+  assert.notEqual(snapshot(w).state, 'won');
+  assert.equal(snapshot(w).state, 'respawning');
+});

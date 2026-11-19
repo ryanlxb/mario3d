@@ -24,3 +24,12 @@ test('A5b 144Hz 单帧跳跃不丢：零固定步的帧也要缓冲', () => {
   const s = snapshot(w);
   assert.ok(s.player.vy > 0 || s.player.y > FLAT.spawn.y + 0.01, JSON.stringify(s.player));
 });
+
+test('A5c W/S 前后移动生效', () => {
+  const a = createWorld(clone(FLAT));
+  for (let i = 0; i < 120; i++) step(a, { forward: true }, 1 / 120);
+  assert.ok(snapshot(a).player.z > 0.5, `z=${snapshot(a).player.z}`);
+  const b = createWorld(clone(FLAT));
+  for (let i = 0; i < 120; i++) step(b, { back: true }, 1 / 120);
+  assert.ok(snapshot(b).player.z < -0.5, `z=${snapshot(b).player.z}`);
+});

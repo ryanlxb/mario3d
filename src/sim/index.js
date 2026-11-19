@@ -83,6 +83,9 @@ function fixedTick(world, input, jumpPressed) {
 
   // Horizontal velocity is set directly (no sliding/inertia in the MVP).
   p.vx = horizontalDir(input) * MOVE_SPEED;
+  const forward = input && input.forward ? 1 : 0;
+  const back = input && input.back ? 1 : 0;
+  p.vz = (forward - back) * MOVE_SPEED;
 
   // Jump only when grounded and the key is freshly pressed.
   if (jumpPressed && world.grounded) {
@@ -143,7 +146,8 @@ function fixedTick(world, input, jumpPressed) {
   if (goal) {
     const dx = p.x - goal.x;
     const dz = p.z - goal.z;
-    if (Math.hypot(dx, dz) <= goal.r) {
+    const nearGround = Math.abs(p.y - (goal.y ?? 0)) <= 1.0;
+    if (nearGround && Math.hypot(dx, dz) <= goal.r) {
       world.state = STATE_WON;
     }
   }
