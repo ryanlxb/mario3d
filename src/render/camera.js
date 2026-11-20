@@ -60,5 +60,16 @@ export function createFollowCamera(aspect) {
       camera.updateProjectionMatrix();
     },
     update,
+    // Read-only view surface for window.__MARIO3D__.view() (contract §8.1).
+    state() {
+      return {
+        x: camera.position.x,
+        y: camera.position.y,
+        z: camera.position.z,
+        yaw,
+        fov: camera.fov,
+        distance: camera.position.distanceTo(target),
+      };
+    },
   };
 }

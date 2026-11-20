@@ -1,0 +1,37 @@
+{
+  "assets": [
+    {
+      "path": "assets/models/scout.glb",
+      "kind": "character",
+      "license": "Original work (repo-internal)",
+      "author": "mario3d contributors",
+      "source": "tests/tools/generate-character.mjs",
+      "clipFallbacks": [],
+      "retrieved": "2026-11-20"
+    },
+    {
+      "path": "assets/vendor/three.module.js",
+      "kind": "library",
+      "license": "MIT",
+      "author": "three.js authors",
+      "source": "https://github.com/mrdoob/three.js/releases/tag/r160",
+      "retrieved": "2026-11-20"
+    },
+    {
+      "path": "assets/vendor/three-addons/loaders/GLTFLoader.js",
+      "kind": "library",
+      "license": "MIT",
+      "author": "three.js authors",
+      "source": "https://github.com/mrdoob/three.js/blob/r160/examples/jsm/loaders/GLTFLoader.js",
+      "retrieved": "2026-11-20"
+    },
+    {
+      "path": "assets/vendor/three-addons/utils/BufferGeometryUtils.js",
+      "kind": "library",
+      "license": "MIT",
+      "author": "three.js authors",
+      "source": "https://github.com/mrdoob/three.js/blob/r160/examples/jsm/utils/BufferGeometryUtils.js",
+      "retrieved": "2026-11-20"
+    }
+  ]
+}

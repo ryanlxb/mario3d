@@ -70,9 +70,28 @@ async function boot() {
   window.addEventListener('blur', onBlur);
   window.addEventListener('resize', onResize);
 
-  // Read-only view of the simulation state (contract in specs/1/spec.md).
+  // Read-only view of the simulation state (contract in specs/1/spec.md) plus
+  // the v2 render view (docs/contracts/v2-sim-contract.md §8.1).
   window.__MARIO3D__ = Object.freeze({
     snapshot: () => snapshot(world),
+    view: () => ({
+      camera: follow.state(),
+      character: {
+        visible: view.character.visible,
+        clip: view.character.clip,
+        assets: { character: view.character.status },
+      },
+      ui: {
+        phase: world.state === 'won' ? 'won' : 'playing',
+        overlayVisible: false,
+      },
+      hud: {
+        coins: '0',
+        time: `${(world.elapsed).toFixed(2)}`,
+        health: '3',
+      },
+      audio: { available: false, unlocked: false, muted: false },
+    }),
   });
 
   let last = performance.now();
@@ -83,7 +102,7 @@ async function boot() {
     step(world, toInput(pressed), dt);
 
     const snap = snapshot(world);
-    view.sync(snap);
+    view.sync(snap, dt);
     follow.update(snap, dt);
     updateHud(snap);
     renderer.render(view.scene, follow.camera);
@@ -92,7 +111,7 @@ async function boot() {
   }
 
   const initial = snapshot(world);
-  view.sync(initial);
+  view.sync(initial, 0);
   follow.update(initial, 0);
   updateHud(initial);
   renderer.render(view.scene, follow.camera);

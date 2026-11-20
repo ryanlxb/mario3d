@@ -1,0 +1,83 @@
+{
+  "card": "14",
+  "title": "接入 glTF 角色与动画",
+  "status": "done",
+  "verify": {
+    "command": "make verify CARD=14",
+    "exit": 0,
+    "verifier_log_first_line": "exit=0",
+    "summary": "33 tests pass (22 unit incl. 3 browser modes + 11 frozen v1 acceptance A1-A7)"
+  },
+  "criteria": [
+    {
+      "id": 1,
+      "text": "idle/run/jump/fall 动画按状态切换",
+      "status": "met",
+      "evidence": [
+        "src/render/character-anim.js: clipFromSnapshot() derives the clip from the snapshot (grounded+speed / airborne+vy); canonical set is exactly idle/run/jump/fall.",
+        "src/render/character.js: AnimationMixer with crossFadeTo(0.12); applies the derived clip each frame.",
+        "tests/unit/character-anim.test.js (10) prove the derivation + alias mapping.",
+        "tests/unit/browser_character_check.py (A11/A12): drives a real page, observes all four canonical clips and only those; window.__MARIO3D__.view().character.clip never leaks a source alias."
+      ]
+    },
+    {
+      "id": 2,
+      "text": "模型/贴图许可记录在 docs/design",
+      "status": "met",
+      "evidence": [
+        "docs/design/art-direction.md §8 (pre-existing, human-maintained, read-only for this card) is the licence policy: §8.3 credits.json format, §8.4 Nintendo prohibition.",
+        "assets/credits.json registers every runtime asset (scout.glb + 3 vendored libs) with path/kind/license/author/source per §8.3; the character is declared original work (no copied Nintendo art).",
+        "tests/unit/assets.test.js pins that docs/design §8 exists and credits.json honors it; asserts full coverage of assets/** *.glb/.gltf/.ogg/.png."
+      ]
+    },
+    {
+      "id": 3,
+      "text": "无外部 CDN 请求",
+      "status": "met",
+      "evidence": [
+        "GLTFLoader.js + BufferGeometryUtils.js vendored to assets/vendor/three-addons (three 0.160.0, MIT); index.html import map points only at ./assets/vendor.",
+        "scout.glb is self-contained (embedded buffers, no image/texture URIs) -> zero texture fetches.",
+        "tests/unit/browser_character_check.py (A14): Playwright request listener confirms every request stays on the local origin (incl. the GLB and vendor addons).",
+        "tests/unit/assets.test.js: GLB has no external buffer/image URIs; vendored files match assets/vendor/MANIFEST.sha256."
+      ]
+    }
+  ],
+  "changes": {
+    "modified": [
+      "src/render/scene.js — replaced the primitive player mesh with createCharacter(); removed the Mario-risky nose/cap figure; sync() now forwards dt.",
+      "src/render/camera.js — added a read-only state() {x,y,z,yaw,fov,distance} for view().",
+      "src/main.js — exposes view() per contract §8.1 alongside snapshot(); passes dt to view.sync()."
+    ],
+    "added": [
+      "src/render/character-anim.js — pure alias/fallback table + clipFromSnapshot (DOM-free, unit-tested).",
+      "src/render/character.js — GLTFLoader wiring, placeholder fallback, AnimationMixer + crossfade, facing, respawn visibility, assets status.",
+      "assets/models/scout.glb — original 84-triangle low-poly figurine, 4 node-animated clips (10,160 bytes).",
+      "assets/vendor/three-addons/{loaders/GLTFLoader.js,utils/BufferGeometryUtils.js} — vendored MIT addons.",
+      "assets/vendor/MANIFEST.sha256 — sha256 of three.module.js + addons.",
+      "assets/credits.json — licence registry.",
+      "tests/tools/generate-character.mjs — reproducible generator for scout.glb (provenance for the original asset).",
+      "tests/unit/{character-anim,assets,character}.test.js + tests/unit/browser_character_check.py — criterion coverage incl. degrade + zero-request modes."
+    ]
+  },
+  "model_provenance": {
+    "asset": "assets/models/scout.glb",
+    "authoring": "Original geometry authored in-repo by tests/tools/generate-character.mjs (plain boxes + node animations). No third-party art, no Nintendo-derived shapes/names.",
+    "size_bytes": 10160,
+    "triangles": 84,
+    "clips": ["idle", "run", "jump", "fall"],
+    "height_m": 1.56,
+    "budget": "GLB 10.2 KiB << 2.5 MiB; triangles 84 << 3000"
+  },
+  "dependencies_added": [],
+  "not_done": [
+    "Camera behavioural rewrite (lead/lookahead, occlusion raycast, teleport snapping, frame-rate-consistent damping — spec S1-S5, A1-A10): this card's acceptance has only 3 criteria and they are animation/licence/zero-request. Camera work belongs to DEV2 (#12); only view().camera plumbing was added so view() is complete per contract §8.1.",
+    "Skinned/bone-based animation: the model is node-animated (not skinned) — sufficient for the 4 canonical clips and far under the triangle budget; no skeletal IK (explicit non-goal).",
+    "Browser E2E for occlusion fixture: not applicable to this card's criteria and no fixture exists (spec Q5); Node camera tests are DEV2's scope.",
+    "index.html and styles.css were intentionally untouched — no change was needed for the criteria.",
+    "docs/** left untouched per the card's allowed-path restriction; criterion 2 is satisfied by the pre-existing docs/design/art-direction.md §8 policy plus the new assets/credits.json registry, pinned by tests/unit/assets.test.js."
+  ],
+  "notes": [
+    "A real-404 GLB was avoided in the degrade test because Chromium always prints a network resource-error line for HTTP 404 that JS cannot suppress; the test instead serves a corrupt 200 body to exercise the loader's parse/throw path, which is the same assets.character==='error' branch. The zero-request and no-console.error guarantees are asserted in that same run.",
+    "The verifier ran with node_modules absent (CI does not npm install): all imports resolve to the vendored three + addons, so `make verify CARD=14` is self-contained."
+  ]
+}
