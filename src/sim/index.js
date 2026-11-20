@@ -31,19 +31,30 @@ import {
   MAX_TICKS_PER_FRAME,
   MAX_HEALTH,
   MAX_EVENTS,
+  INVULN_MS,
+  STOMP_BOUNCE,
   JUMP_MODEL,
 } from './tuning.js';
 import { platformTop, overlapsHorizontally, overlapsVertically } from './physics.js';
+import { normalizeLevel } from './level.js';
 
 const STATE_RUNNING = 'running';
 const STATE_RESPAWNING = 'respawning';
 const STATE_WON = 'won';
+const STATE_GAMEOVER = 'gameover';
+
+// Contract §5.1: a checkpoint activates within `r` horizontally and 1.5 m
+// vertically of the player centre.
+const CHECKPOINT_HALF_Y = 1.5;
 
 function spawnVelocity() {
   return { vx: 0, vy: 0, vz: 0 };
 }
 
-export function createWorld(level) {
+export function createWorld(rawLevel) {
+  // Contract §2.1: never mutate the caller's level; invalid data is a
+  // LevelError (§7.3). Normalisation also fills the optional v2 collections.
+  const level = normalizeLevel(rawLevel);
   const spawn = level.spawn;
   return {
     level,
@@ -65,16 +76,19 @@ export function createWorld(level) {
     jumping: false,
     facing: 1,
     // Optional v2 entities (levels without them behave exactly like v1).
-    coins: (level.coins || []).map((c) => ({ ...c, collected: false })),
-    enemies: (level.enemies || []).map((e) => ({
+    coins: level.coins.map((c) => ({ ...c, collected: false })),
+    enemies: level.enemies.map((e) => ({
       ...e,
       alive: true,
-      x: e.from ? e.from.x : e.x,
-      y: e.from ? e.from.y : e.y,
-      z: e.from ? e.from.z : e.z,
+      x: e.from.x,
+      y: e.from.y,
+      z: e.from.z,
+      progress: 0, // 0..1 along from -> to, advanced each tick
+      direction: 1,
     })),
-    checkpoints: (level.checkpoints || []).map((c) => ({ ...c })),
+    checkpoints: level.checkpoints.map((c) => ({ ...c })),
     checkpointIndex: -1,
+    goalReached: false,
     health: MAX_HEALTH,
     invulnerableMs: 0,
     events: [],
@@ -99,14 +113,9 @@ export function snapshot(world) {
     jumpBufferMs: world.jumpBufferTicks * FIXED_DT * 1000,
     facing: world.facing,
     grounded: world.grounded,
-    goal: world.level.goal
-      ? {
-          x: world.level.goal.x,
-          y: world.level.goal.y ?? 0,
-          z: world.level.goal.z,
-          r: world.level.goal.r,
-        }
-      : { x: 0, y: 0, z: 0, r: 0 },
+    goal: {
+      reached: world.goalReached,
+    },
     levelId: world.level.id || 'level1',
     eventsDropped: world.eventsDropped,
   };
@@ -127,12 +136,14 @@ export function drainEvents(world) {
   return events;
 }
 
-function resetToSpawn(world) {
-  const spawn = world.level.spawn;
+// Clears the per-run motion state and puts the player at `point`. Event queue
+// handling is the caller's choice: `restart` wipes it (contract §3.4) while a
+// respawn must keep pending coin / checkpoint events.
+function resetPlayerAt(world, point, { clearEvents }) {
   const p = world.player;
-  p.x = spawn.x;
-  p.y = spawn.y;
-  p.z = spawn.z;
+  p.x = point.x;
+  p.y = point.y;
+  p.z = point.z;
   p.vx = 0;
   p.vy = 0;
   p.vz = 0;
@@ -145,8 +156,32 @@ function resetToSpawn(world) {
   world.coyoteTicks = 0;
   world.jumpHoldTicks = 0;
   world.jumping = false;
-  world.events = [];
-  world.eventsDropped = 0;
+  if (clearEvents) {
+    world.events = [];
+    world.eventsDropped = 0;
+  }
+}
+
+// The position a player should be placed at after a fall or a hit: the most
+// recently activated checkpoint, or the level spawn when none was activated
+// (v1 A2 semantics, contract §5.1).
+function respawnPoint(world) {
+  if (world.checkpointIndex >= 0) {
+    const cp = world.checkpoints[world.checkpointIndex];
+    return { x: cp.x, y: cp.y + PLAYER_HALF_Y, z: cp.z };
+  }
+  const spawn = world.level.spawn;
+  return { x: spawn.x, y: spawn.y, z: spawn.z };
+}
+
+function teleport(world, point) {
+  const p = world.player;
+  p.x = point.x;
+  p.y = point.y;
+  p.z = point.z;
+  p.vx = 0;
+  p.vy = 0;
+  p.vz = 0;
 }
 
 function horizontalDir(input) {
@@ -303,6 +338,8 @@ function fixedTick(world, input) {
   if (world.jumpBufferTicks > 0 && !jumped) world.jumpBufferTicks -= 1;
 
   // --- 3. coins -----------------------------------------------------------
+  // (Enemies patrol first so the collision test below uses this tick's
+  // position; the patrol itself is a pure function of the fixed tick.)
   for (let index = 0; index < world.coins.length; index++) {
     const coin = world.coins[index];
     if (coin.collected) continue;
@@ -313,10 +350,11 @@ function fixedTick(world, input) {
     }
   }
 
-  // --- 4. enemies (stomp / hurt) -----------------------------------------
+  // --- 4. enemies (patrol, stomp / hurt) ---------------------------------
+  advanceEnemies(world);
   for (const enemy of world.enemies) {
     if (!enemy.alive) continue;
-    const half = enemy.half || { x: 0.5, y: 0.5, z: 0.5 };
+    const half = enemy.half;
     if (
       Math.abs(p.x - enemy.x) <= half.x + PLAYER_HALF_X &&
       Math.abs(p.z - enemy.z) <= half.z + PLAYER_HALF_Z &&
@@ -324,13 +362,38 @@ function fixedTick(world, input) {
     ) {
       if (p.vy < 0 && p.y - PLAYER_HALF_Y >= enemy.y) {
         enemy.alive = false;
-        p.vy = 7; // STOMP_BOUNCE
+        p.vy = STOMP_BOUNCE;
         emit(world, 'stomp', { enemyId: enemy.id });
-      } else {
+      } else if (world.invulnerableMs <= 0) {
         world.health -= 1;
-        world.invulnerableMs = 1500;
+        world.invulnerableMs = INVULN_MS;
         emit(world, 'hurt', { health: world.health });
+        // A hit sends the player back to the last checkpoint (or spawn) and
+        // keeps the run going unless health runs out (contract §5.4).
+        teleport(world, respawnPoint(world));
+        world.grounded = false;
+        world.prevJump = false;
+        world.jumpBufferTicks = 0;
+        world.coyoteTicks = 0;
+        world.jumpHoldTicks = 0;
+        world.jumping = false;
+        if (world.health <= 0) {
+          world.state = STATE_GAMEOVER;
+          emit(world, 'gameover');
+          return;
+        }
       }
+    }
+  }
+
+  // --- 5. checkpoints (max index, event only on a new activation) --------
+  for (let index = 0; index < world.checkpoints.length; index++) {
+    if (index <= world.checkpointIndex) continue;
+    const cp = world.checkpoints[index];
+    const horizontal = Math.hypot(p.x - cp.x, p.z - cp.z);
+    if (horizontal <= cp.r && Math.abs(p.y - cp.y) <= CHECKPOINT_HALF_Y) {
+      world.checkpointIndex = index;
+      emit(world, 'checkpoint', { index });
     }
   }
 
@@ -357,11 +420,43 @@ function fixedTick(world, input) {
   if (goal) {
     const dx = p.x - goal.x;
     const dz = p.z - goal.z;
-    const nearGround = Math.abs(p.y - (goal.y ?? 0)) <= 1.0;
+    const nearGround = Math.abs(p.y - goal.y) <= 1.0;
     if (nearGround && Math.hypot(dx, dz) <= goal.r) {
       world.state = STATE_WON;
+      world.goalReached = true;
       emit(world, 'won');
     }
+  }
+}
+
+// Enemies walk from -> to at `speed`, turning around at the endpoints. The
+// patrol advances one fixed step per tick, so it is deterministic and
+// independent of the render frame rate (contract §5.3).
+function advanceEnemies(world) {
+  for (const enemy of world.enemies) {
+    if (!enemy.alive) continue;
+    const length = Math.hypot(
+      enemy.to.x - enemy.from.x,
+      enemy.to.y - enemy.from.y,
+      enemy.to.z - enemy.from.z,
+    );
+    if (length === 0 || enemy.speed === 0) {
+      enemy.x = enemy.from.x;
+      enemy.y = enemy.from.y;
+      enemy.z = enemy.from.z;
+      continue;
+    }
+    enemy.progress += (enemy.speed * enemy.direction * FIXED_DT) / length;
+    if (enemy.progress >= 1) {
+      enemy.progress = 1;
+      enemy.direction = -1;
+    } else if (enemy.progress <= 0) {
+      enemy.progress = 0;
+      enemy.direction = 1;
+    }
+    enemy.x = enemy.from.x + (enemy.to.x - enemy.from.x) * enemy.progress;
+    enemy.y = enemy.from.y + (enemy.to.y - enemy.from.y) * enemy.progress;
+    enemy.z = enemy.from.z + (enemy.to.z - enemy.from.z) * enemy.progress;
   }
 }
 
@@ -383,30 +478,35 @@ function advance(world, dt, nextInput) {
 }
 
 function handleRestart(world) {
-  resetToSpawn(world);
+  resetPlayerAt(world, world.level.spawn, { clearEvents: true });
   world.respawns = 0;
   world.elapsed = 0;
   world.stepCount = 0;
   world.health = MAX_HEALTH;
   world.checkpointIndex = -1;
+  world.goalReached = false;
   world.invulnerableMs = 0;
-  world.prevJump = false;
-  world.jumpBufferTicks = 0;
-  world.coyoteTicks = 0;
+  // Entities are part of the run: a restart restores every coin and enemy
+  // (contract §3.4 / §5.2 / §5.3).
+  for (const coin of world.coins) coin.collected = false;
+  for (const enemy of world.enemies) {
+    enemy.alive = true;
+    enemy.x = enemy.from.x;
+    enemy.y = enemy.from.y;
+    enemy.z = enemy.from.z;
+    enemy.progress = 0;
+    enemy.direction = 1;
+  }
 }
 
 function respawnFrame(world, dt) {
   world.jumpBufferTicks = 0;
   world.respawnTimer += dt;
   if (world.respawnTimer >= RESPAWN_DELAY) {
-    const checkpoint =
-      world.checkpointIndex >= 0 ? world.checkpoints[world.checkpointIndex] : null;
-    resetToSpawn(world);
-    if (checkpoint) {
-      world.player.x = checkpoint.x;
-      world.player.y = checkpoint.y + PLAYER_HALF_Y;
-      world.player.z = checkpoint.z;
-    }
+    const point = respawnPoint(world);
+    // A respawn keeps the coin / checkpoint events produced before the fall;
+    // only the position and motion state reset.
+    resetPlayerAt(world, point, { clearEvents: false });
     world.respawns += 1;
     emit(world, 'respawn', { checkpointIndex: world.checkpointIndex });
   }
@@ -442,7 +542,7 @@ export function step(world, input, dt) {
     handleRestart(world);
     return;
   }
-  if (world.state === STATE_WON) return;
+  if (world.state === STATE_WON || world.state === STATE_GAMEOVER) return;
 
   const jumpDown = !!(input && input.jump);
   if (jumpDown && !world.prevJump) world.jumpBufferTicks = JUMP_BUFFER_TICKS;
@@ -549,7 +649,7 @@ export function sortTimeline(timeline) {
 // not depend on the render frame rate.
 export function stepTimeline(world, timeline, dt, phase = 0) {
   const safeDt = cleanDt(dt);
-  if (world.state === STATE_WON) return;
+  if (world.state === STATE_WON || world.state === STATE_GAMEOVER) return;
 
   const events = normalizeEvents(timeline, phase);
 
@@ -559,7 +659,9 @@ export function stepTimeline(world, timeline, dt, phase = 0) {
   }
 
   advance(world, safeDt, () => {
-    if (world.state === STATE_WON) return { restart: false };
+    if (world.state === STATE_WON || world.state === STATE_GAMEOVER) {
+      return { restart: false };
+    }
     const input = inputFromEvents(events, world.elapsed);
     if (input.restart) {
       handleRestart(world);
