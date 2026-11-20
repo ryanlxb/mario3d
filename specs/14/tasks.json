@@ -1,0 +1,23 @@
+{
+  "parent": "",
+  "contracts": [],
+  "tasks": [
+    {
+      "id": "14",
+      "title": "接入 glTF 角色与动画",
+      "files": [
+        "index.html",
+        "styles.css",
+        "src/",
+        "tests/",
+        "assets/"
+      ],
+      "acceptance": [
+        "acceptance/criteria.md"
+      ],
+      "deps": [],
+      "complexity": "normal",
+      "summary": "接入 glTF 角色与动画：按卡上 3 条判据实现"
+    }
+  ]
+}

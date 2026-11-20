@@ -2,6 +2,7 @@
 // Everything is built from primitives so the page needs no external assets.
 
 import * as THREE from 'three';
+import { createCharacter } from './character.js';
 
 const SKY = 0x8fd0ff;
 
@@ -76,61 +77,23 @@ export function createWorldView(level) {
   goal.position.set(level.goal.x, 0, level.goal.z);
   scene.add(goal);
 
-  const player = createPlayerMesh();
-  scene.add(player);
+  const character = createCharacter({ url: level.characterUrl });
+  scene.add(character.group);
+  // Kick off the glTF load after the first frame is committed; the placeholder
+  // renders in the meantime (contract §9.2).
+  const requestFrame = typeof requestAnimationFrame === 'function'
+    ? requestAnimationFrame
+    : (fn) => setTimeout(fn, 0);
+  requestFrame(() => character.load());
 
   return {
     scene,
-    playerMesh: player,
+    character,
+    playerMesh: character.group,
     goalFlag: flag,
-    sync(snap) {
-      // The simulation reports the player's center; the mesh is authored from
-      // the feet, so shift it down by half the 1.6 m body height.
-      player.position.set(
-        snap.player.x,
-        snap.player.y - player.userData.halfHeight,
-        snap.player.z,
-      );
-      // Hide the avatar while it is being respawned so it does not streak
-      // through the level; the camera keeps following the spawn point.
-      player.visible = snap.state !== 'respawning';
+    sync(snap, dt) {
+      character.sync(snap, dt);
       flag.rotation.y = snap.state === 'won' ? 0.6 : 0;
     },
   };
-}
-
-function createPlayerMesh() {
-  const group = new THREE.Group();
-
-  const bodyMat = new THREE.MeshLambertMaterial({ color: 0xe8734a, flatShading: true });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.0, 0.8), bodyMat);
-  body.position.y = 0.5;
-  body.castShadow = true;
-  group.add(body);
-
-  const headMat = new THREE.MeshLambertMaterial({ color: 0xf4d6b0, flatShading: true });
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.55, 0.62), headMat);
-  head.position.y = 1.32;
-  head.castShadow = true;
-  group.add(head);
-
-  const capMat = new THREE.MeshLambertMaterial({ color: 0x2f6fb2, flatShading: true });
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.16, 0.68), capMat);
-  cap.position.y = 1.66;
-  cap.castShadow = true;
-  group.add(cap);
-
-  // A small forward-facing nose marker gives the player a readable heading.
-  const nose = new THREE.Mesh(
-    new THREE.BoxGeometry(0.2, 0.2, 0.16),
-    new THREE.MeshLambertMaterial({ color: 0xd98e6a, flatShading: true }),
-  );
-  nose.position.set(0, 1.28, 0.38);
-  group.add(nose);
-
-  // Origin of the group is at the player's feet; the simulation exposes the
-  // player's center, so lift the model by half the 1.6 m body height.
-  group.position.y = 0;
-  group.userData.halfHeight = 0.8;
-  return group;
 }
