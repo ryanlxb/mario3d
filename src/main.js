@@ -10,6 +10,14 @@ import { createInputLatch } from './input/keys.js';
 import { createWorldView } from './render/scene.js';
 import { createFollowCamera } from './render/camera.js';
 import { applyViewport, projectionAspect } from './render/projection.js';
+import { formatHud, renderHud } from './ui/hud.js';
+import {
+  isGameInputKey,
+  nextPhase,
+  overlayVisibleFor,
+  renderOverlay,
+} from './ui/overlay.js';
+import { createAudio } from './audio/index.js';
 
 const LEVEL_URL = './assets/levels/level1.json';
 // MAX_FRAME_DT also lives in src/sim/tuning.js (contract §6.1); duplicated here
@@ -18,10 +26,29 @@ const LEVEL_URL = './assets/levels/level1.json';
 const MAX_FRAME_DT = 0.1;
 
 const latch = createInputLatch();
+const audio = createAudio();
+
+// UI state that is NOT derived from the simulation: has the player made a first
+// game input yet (title layer), and the latest phase computed each frame.
+let titleDismissed = false;
+let uiPhase = 'title';
 
 function onKeyDown(event) {
   const key = event.key;
   if (key === ' ' || key.startsWith('Arrow')) event.preventDefault();
+
+  // `m` belongs to the audio layer only and never reaches the Input set
+  // (specs/20 S4/Q3; game-feel §4.1).
+  if (String(key).toLowerCase() === 'm') {
+    audio.toggleMute();
+    return;
+  }
+
+  // Any game input unlocks audio (browser autoplay policy) and dismisses the
+  // title layer. Both happen on the keydown, before the next simulation frame,
+  // so the same input drives the first moving frame (UI-02).
+  if (!audio.state().unlocked) audio.unlock();
+  if (!titleDismissed && isGameInputKey(key)) titleDismissed = true;
   latch.press(key);
 }
 
@@ -72,18 +99,15 @@ async function boot() {
     renderCamera.lookAt(lookAt);
   }
 
-  const hudState = document.getElementById('hud-state');
-  const hudCoins = document.getElementById('hud-coins');
-  const hudHealth = document.getElementById('hud-health');
-  const hudRespawns = document.getElementById('hud-respawns');
-  const hudTime = document.getElementById('hud-time');
-
-  function updateHud(snap) {
-    hudState.textContent = snap.state;
-    hudCoins.textContent = `coins ${snap.coins}`;
-    hudHealth.textContent = `health ${snap.health}`;
-    hudRespawns.textContent = `respawns ${snap.respawns}`;
-    hudTime.textContent = `${(snap.elapsedMs / 1000).toFixed(2)}s`;
+  // HUD and overlay are pure reads of the snapshot (src/ui/**). No counter
+  // lives outside the simulation.
+  function updateUi(snap) {
+    const hud = renderHud(document, snap);
+    // `restart` returns the world to 'running'; the title layer stays dismissed
+    // (Q2: after a restart the phase is 'playing', not 'title').
+    uiPhase = nextPhase(uiPhase, snap.state, titleDismissed);
+    const overlayVisible = renderOverlay(document, uiPhase, snap);
+    return { hud, uiPhase, overlayVisible };
   }
 
   // Drag any coin/enemy visual back on screen after a restart (contract §3.4
@@ -107,6 +131,12 @@ async function boot() {
   window.addEventListener('blur', onBlur);
   window.addEventListener('resize', onResize);
 
+  // Rolling 60-frame window for metrics() (contract §8.2). Declared before the
+  // frozen readers below so `metrics()` can never observe a TDZ binding.
+  const FRAME_WINDOW = 60;
+  const frameDurations = [];
+  const metrics = { fps: 0, frameMsP95: 0 };
+
   // Read-only view of the simulation state (contract in specs/1/spec.md) plus
   // the v2 render view (docs/contracts/v2-sim-contract.md §8.1).
   window.__MARIO3D__ = Object.freeze({
@@ -114,10 +144,9 @@ async function boot() {
     view: () => {
       // HUD text is derived from the snapshot only (contract §9.5).
       const snap = snapshot(world);
-      // `phase` carries the full v2 state machine: gameover must be visible
-      // (a won/gameover world freezes, so reader-side overlays key off it).
-      const phase =
-        snap.state === 'won' ? 'won' : snap.state === 'gameover' ? 'gameover' : 'playing';
+      // Phase is recomputed from the same pure function the renderer uses, so
+      // a reader that lands between two frames still sees a consistent value.
+      const phase = nextPhase(uiPhase, snap.state, titleDismissed);
       return {
         // `aspect` is additive (not in contract §8.1; readers ignore it). It is
         // derived from the projection matrix, not from `.aspect`, so it also
@@ -128,20 +157,35 @@ async function boot() {
           clip: view.character.clip,
           assets: { character: view.character.status },
         },
-        ui: { phase, overlayVisible: false },
-        hud: {
-          coins: `${snap.coins}/${world.coins.length}`,
-          time: `${(snap.elapsedMs / 1000).toFixed(2)}`,
-          health: `${snap.health}`,
-        },
-        audio: { available: false, unlocked: false, muted: false },
+        ui: { phase, overlayVisible: overlayVisibleFor(phase) },
+        hud: formatHud(snap),
+        audio: audio.state(),
       };
     },
+    // Contract §8.2. FPS / frameMsP95 fill from the render loop's rolling
+    // window; draw call / triangle counts come straight from the renderer.
+    metrics: () => ({
+      fps: metrics.fps,
+      frameMsP95: metrics.frameMsP95,
+      simHz: 120,
+      drawCalls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+    }),
   });
 
   // Read-only projection of the sim's enemy list for the render layer.
   function enemyView(w) {
     return w.enemies.map((e) => ({ x: e.x, y: e.y, z: e.z, alive: e.alive }));
+  }
+
+  function recordFrame(dt) {
+    frameDurations.push(dt * 1000);
+    if (frameDurations.length > FRAME_WINDOW) frameDurations.shift();
+    const sorted = [...frameDurations].sort((a, b) => a - b);
+    const p95Index = Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95));
+    metrics.frameMsP95 = sorted[p95Index] ?? 0;
+    const mean = frameDurations.reduce((sum, ms) => sum + ms, 0) / frameDurations.length;
+    metrics.fps = mean > 0 ? 1000 / mean : 0;
   }
 
   let last = performance.now();
@@ -156,12 +200,16 @@ async function boot() {
     // Drain exactly once per frame: the render layer consumes the queue, and
     // nothing else may (contract §2.4).
     const events = drainEvents(world);
+    // Audio consumes the same batch the renderer sees: event-driven only
+    // (§9.5), no snapshot diffing.
+    audio.playEvents(events);
     maybeRestoreVisuals(snap);
     view.sync(snap, dt, events, enemyView(world));
     follow.update(snap, dt);
     syncCamera();
-    updateHud(snap);
+    updateUi(snap);
     renderer.render(view.scene, renderCamera);
+    recordFrame(dt);
 
     requestAnimationFrame(frame);
   }
@@ -170,7 +218,7 @@ async function boot() {
   view.sync(initial, 0);
   follow.update(initial, 0);
   syncCamera();
-  updateHud(initial);
+  updateUi(initial);
   renderer.render(view.scene, renderCamera);
   requestAnimationFrame(frame);
 }

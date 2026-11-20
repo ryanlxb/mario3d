@@ -10,6 +10,38 @@
       "retrieved": "2026-11-20"
     },
     {
+      "path": "assets/audio/jump.wav",
+      "kind": "sfx",
+      "license": "CC0-1.0",
+      "author": "mario3d contributors",
+      "source": "tests/tools/generate-audio.mjs (src/audio/synth.js)",
+      "retrieved": "2026-11-20"
+    },
+    {
+      "path": "assets/audio/coin.wav",
+      "kind": "sfx",
+      "license": "CC0-1.0",
+      "author": "mario3d contributors",
+      "source": "tests/tools/generate-audio.mjs (src/audio/synth.js)",
+      "retrieved": "2026-11-20"
+    },
+    {
+      "path": "assets/audio/hurt.wav",
+      "kind": "sfx",
+      "license": "CC0-1.0",
+      "author": "mario3d contributors",
+      "source": "tests/tools/generate-audio.mjs (src/audio/synth.js)",
+      "retrieved": "2026-11-20"
+    },
+    {
+      "path": "assets/audio/won.wav",
+      "kind": "sfx",
+      "license": "CC0-1.0",
+      "author": "mario3d contributors",
+      "source": "tests/tools/generate-audio.mjs (src/audio/synth.js)",
+      "retrieved": "2026-11-20"
+    },
+    {
       "path": "assets/vendor/three.module.js",
       "kind": "library",
       "license": "MIT",
