@@ -1,0 +1,23 @@
+{
+  "parent": "",
+  "contracts": [],
+  "tasks": [
+    {
+      "id": "16",
+      "title": "金币、敌人、受伤与重生",
+      "files": [
+        "index.html",
+        "styles.css",
+        "src/",
+        "tests/",
+        "assets/"
+      ],
+      "acceptance": [
+        "acceptance/criteria.md"
+      ],
+      "deps": [],
+      "complexity": "normal",
+      "summary": "金币、敌人、受伤与重生：按卡上 3 条判据实现"
+    }
+  ]
+}
