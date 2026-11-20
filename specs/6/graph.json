@@ -1,0 +1,155 @@
+{
+  "epic": {
+    "id": "E1",
+    "type": "epic",
+    "title": "3D 平台跳跃 v2：可玩的垂直切片",
+    "owner_role": "pm",
+    "phase": "discovery",
+    "body": "## 目标\n\n把 mario3d 从方块原型升级为“像游戏”的垂直切片：真实角色/动画、胶囊控制器、相机手感、金币、敌人、检查点、音效、HUD，一关可完整通关。\n\n## 非目标\n\n- 多关卡内容量、联机、账号、排行榜\n- 复制任天堂资产/角色名\n\n## 成功指标\n\n- 1080p 60fps；Playwright A1–A10 全绿\n- 人工 playtest ≥ 4/5\n- 一关 2–4 分钟可通关，控制/相机无明显不适"
+  },
+  "cards": [
+    {
+      "id": "R1", "type": "story", "title": "角色控制器与手感",
+      "owner_role": "ba", "phase": "discovery", "parent": "E1",
+      "artifacts": [{"kind": "spec", "path": "specs/6/spec.md"}],
+      "body": "## 目标\n\n定义并实现可量化的平台跳跃手感：加速度/摩擦、可变跳高、土狼时间 0.1s、跳跃缓冲 0.1s、空中控制、落地吸附。\n\n## 验收方向\n\n- 给定同样输入，30/144Hz 位置差 ≤ 0.05m\n- 土狼时间/缓冲有自动化测试\n- 输入到画面反馈 ≤ 2 帧"
+    },
+    {
+      "id": "R2", "type": "story", "title": "第三人称相机与真实角色",
+      "owner_role": "ba", "phase": "discovery", "parent": "E1",
+      "artifacts": [{"kind": "spec", "path": "specs/6/spec.md"}],
+      "body": "## 目标\n\n第三人称跟随相机（阻尼、前瞻、遮挡回退）+ 真实 glTF 角色与 idle/run/jump/fall 动画。\n\n## 非目标\n\n- 手动鼠标视角、锁定敌人\n- 骨骼 IK"
+    },
+    {
+      "id": "R3", "type": "story", "title": "金币、敌人与受伤",
+      "owner_role": "ba", "phase": "discovery", "parent": "E1",
+      "artifacts": [{"kind": "spec", "path": "specs/6/spec.md"}],
+      "body": "## 目标\n\n金币收集与计数、一个巡逻敌人、踩踏/受伤/无敌帧/重生；所有状态可在 `snapshot()` 读到。\n\n## 验收方向\n\n- 金币计数正确；受伤后 1.5s 无敌\n- 敌人巡逻不穿墙；踩踏可击杀"
+    },
+    {
+      "id": "R4", "type": "story", "title": "关卡 1、检查点与终点",
+      "owner_role": "ba", "phase": "discovery", "parent": "E1",
+      "artifacts": [{"kind": "spec", "path": "specs/6/spec.md"}],
+      "body": "## 目标\n\n一关 2–4 分钟：出生点、平台路径、金币、敌人、检查点、终点旗；失败回到最近检查点。\n\n## 验收方向\n\n- 关卡 JSON 可加载；检查点/终点状态可测\n- bot 能在 180s 内通关"
+    },
+    {
+      "id": "R5", "type": "story", "title": "音效、HUD 与开始/胜利界面",
+      "owner_role": "ba", "phase": "discovery", "parent": "E1",
+      "artifacts": [{"kind": "spec", "path": "specs/6/spec.md"}],
+      "body": "## 目标\n\n跳跃/金币/受伤/胜利音效；HUD（金币/时间/生命）；开始与胜利界面；重开。\n\n## 非目标\n\n- 背景音乐版权曲目；用 CC0/原创"
+    },
+    {
+      "id": "A1", "type": "arch", "title": "渲染/物理/资产管线选型",
+      "owner_role": "architect", "phase": "design", "parent": "E1",
+      "artifacts": [{"kind": "adr", "path": "docs/adr/0001-render-physics-assets.md"}],
+      "body": "## 要决定\n\n- three.js 版本与构建（Vite）\n- 胶囊控制器 vs 物理引擎；确定性要求\n- glTF/GLB 资产管线、动画、DRACO、许可\n- 测试分层：Node 模拟 / Playwright / 视觉快照\n\n## DoD\n\nADR 含至少两个备选与代价；契约冻结；NFR 可测。"
+    },
+    {
+      "id": "DSN1", "type": "design", "title": "美术方向、角色与关卡 1 布局",
+      "owner_role": "game-designer", "phase": "design", "parent": "R2",
+      "artifacts": [
+        {"kind": "design", "path": "docs/design/art-direction.md"},
+        {"kind": "design", "path": "docs/design/level1.md"}
+      ],
+      "body": "## 目标\n\n定义低多边形但有辨识度的美术方向、角色比例/配色、资产来源（CC0）与关卡 1 的布局图（出生点、路径、金币、敌人、检查点、终点）。\n\n## DoD\n\n可实现、可验收；资产许可明确；playtest 清单可评分。"
+    },
+    {
+      "id": "DSN2", "type": "design", "title": "手感与相机规格",
+      "owner_role": "game-designer", "phase": "design", "parent": "R1",
+      "artifacts": [{"kind": "design", "path": "docs/design/game-feel.md"}],
+      "body": "## 目标\n\n量化手感：最大速度、加速度、摩擦、跳高、土狼时间、缓冲、可变跳高、相机距离/阻尼/前瞻/遮挡回退、FOV。\n\n## DoD\n\n每个数值有默认值与可调范围；dev 能直接实现；测试能断言。"
+    },
+    {
+      "id": "TD1", "type": "test-design", "title": "验收矩阵与负控",
+      "owner_role": "test-designer", "phase": "verify", "parent": "E1",
+      "artifacts": [{"kind": "test-case", "path": "docs/test_cases/v2-acceptance.md"}],
+      "body": "## 目标\n\n把 spec/设计变成测试矩阵：控制器、相机、角色/动画、金币/敌人、关卡、音效、性能、视觉。每条含 Given/When/Then、证据与负控。\n\n## DoD\n\n每条可执行；负控可复现；test-run 清单明确。"
+    },
+    {
+      "id": "DEV1", "type": "dev", "title": "实现胶囊控制器与手感",
+      "owner_role": "dev", "phase": "build", "parent": "R1",
+      "blocked_by": ["A1", "DSN2"],
+      "acceptance": {"criteria": [
+        "土狼时间/跳跃缓冲/可变跳高有自动化测试",
+        "30/144Hz 同输入位置差 ≤ 0.05m",
+        "输入到模拟更新无丢帧"
+      ]}
+    },
+    {
+      "id": "DEV2", "type": "dev", "title": "实现第三人称相机",
+      "owner_role": "dev", "phase": "build", "parent": "R2",
+      "blocked_by": ["A1", "DSN2"],
+      "acceptance": {"criteria": [
+        "相机跟随阻尼/前瞻可配置",
+        "遮挡时回退且不穿墙",
+        "Playwright 断言相机位置随玩家变化"
+      ]}
+    },
+    {
+      "id": "DEV3", "type": "dev", "title": "接入 glTF 角色与动画",
+      "owner_role": "dev", "phase": "build", "parent": "R2",
+      "blocked_by": ["A1", "DSN1"],
+      "acceptance": {"criteria": [
+        "idle/run/jump/fall 动画按状态切换",
+        "模型/贴图许可记录在 docs/design",
+        "无外部 CDN 请求"
+      ]}
+    },
+    {
+      "id": "DEV4", "type": "dev", "title": "金币、敌人、受伤与重生",
+      "owner_role": "dev", "phase": "build", "parent": "R3",
+      "blocked_by": ["DEV1"],
+      "acceptance": {"criteria": [
+        "金币计数/拾取音效/特效",
+        "踩踏击杀，接触受伤 + 1.5s 无敌",
+        "受伤/重生状态可从 snapshot 读取"
+      ]}
+    },
+    {
+      "id": "DEV5", "type": "dev", "title": "关卡 1、检查点与终点",
+      "owner_role": "dev", "phase": "build", "parent": "R4",
+      "blocked_by": ["DEV1", "DSN1"],
+      "acceptance": {"criteria": [
+        "level1 可加载，含 6+ 平台/金币/敌人/检查点/终点",
+        "检查点重生与终点胜利可测",
+        "bot 180s 内可通关"
+      ]}
+    },
+    {
+      "id": "DEV6", "type": "dev", "title": "音效、HUD 与开始/胜利界面",
+      "owner_role": "dev", "phase": "build", "parent": "R5",
+      "blocked_by": ["DEV4", "DEV5"],
+      "acceptance": {"criteria": [
+        "跳跃/金币/受伤/胜利音效可播放且可静音",
+        "HUD 金币/时间/生命来自 snapshot",
+        "开始/胜利/重开流程可操作"
+      ]}
+    },
+    {
+      "id": "TR1", "type": "test-run", "title": "自动化 + Playwright + 人工 playtest",
+      "owner_role": "verifier", "phase": "verify", "parent": "E1",
+      "blocked_by": ["DEV1", "DEV2", "DEV3", "DEV4", "DEV5", "DEV6", "TD1"],
+      "body": "## 目标\n\n跑完整验收矩阵：Node 模拟、Playwright E2E、截图快照、性能采样；输出测试报告。\n\n## DoD\n\n全绿；负控有效；报告含失败复现与证据。"
+    },
+    {
+      "id": "UAT1", "type": "acceptance", "title": "人工 playtest 与验收",
+      "owner_role": "human", "phase": "accept", "parent": "E1",
+      "blocked_by": ["TR1"],
+      "body": "## 目标\n\n人按 playtest 清单试玩：控制、相机、难度、视觉、音效，评分 ≥4/5 才 accept。\n\n## DoD\n\nUAT 记录 + 截图/录屏 + 明确的 accept/reject 与理由。"
+    },
+    {
+      "id": "REL1", "type": "release", "title": "v0.2.0 发布",
+      "owner_role": "release-manager", "phase": "release", "parent": "E1",
+      "blocked_by": ["UAT1"],
+      "artifacts": [{"kind": "release-note", "path": "docs/releases/v0.2.0.md"}],
+      "body": "## 目标\n\n静态站点发布；版本 tag；变更说明；回滚方案；线上验证。\n\n## DoD\n\n可回滚；线上 smoke 通过；发布卡有证据。"
+    },
+    {
+      "id": "RETRO1", "type": "retro", "title": "v2 复盘与知识固化",
+      "owner_role": "archivist", "phase": "release", "parent": "E1",
+      "blocked_by": ["REL1"],
+      "artifacts": [{"kind": "knowledge", "path": "docs/knowledge/index.jsonl"}],
+      "body": "## 目标\n\n把 v2 的教训变成检查/ADR；更新角色 SOP 与评测集。\n\n## DoD\n\n每条教训有可执行检查或明确丢弃；下轮计划更新。"
+    }
+  ]
+}
