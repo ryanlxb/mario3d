@@ -18,12 +18,21 @@
   <div id="app"></div>
   <div id="hud" aria-live="off">
     <span id="hud-state">running</span>
-    <span id="hud-coins">coins 0</span>
-    <span id="hud-health">health 3</span>
-    <span id="hud-respawns">respawns 0</span>
-    <span id="hud-time">0.00s</span>
+    <span id="hud-coins">金币 0</span>
+    <span id="hud-health">生命 3</span>
+    <span id="hud-respawns">重生 0</span>
+    <span id="hud-time">时间 0.00s</span>
   </div>
-  <div id="help">WASD / 方向键移动 · Space 跳跃 · R 重开</div>
+  <div id="help">WASD / 方向键移动 · Space 跳跃 · M 静音 · R 重开</div>
+  <!-- Visual-only overlay (position: fixed, pointer-events: none). It never
+       pauses the simulation; main.js toggles `hidden` from view().ui. -->
+  <div id="overlay" class="visible" data-phase="title">
+    <div class="overlay-card">
+      <h1 id="overlay-heading">Mario3D</h1>
+      <p id="overlay-body">WASD / 方向键移动 · Space 跳跃 · M 静音 · R 重开</p>
+      <p id="overlay-hint">按任意方向键或 Space 开始</p>
+    </div>
+  </div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

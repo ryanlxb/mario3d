@@ -1,0 +1,23 @@
+{
+  "parent": "",
+  "contracts": [],
+  "tasks": [
+    {
+      "id": "20",
+      "title": "音效、HUD 与开始/胜利界面",
+      "files": [
+        "index.html",
+        "styles.css",
+        "src/",
+        "tests/",
+        "assets/"
+      ],
+      "acceptance": [
+        "acceptance/criteria.md"
+      ],
+      "deps": [],
+      "complexity": "normal",
+      "summary": "音效、HUD 与开始/胜利界面：按卡上 3 条判据实现"
+    }
+  ]
+}
