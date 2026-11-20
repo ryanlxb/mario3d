@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mario3d.local/contracts/v2-level.schema.json",
+  "title": "Level v2",
+  "description": "assets/levels/*.json 的结构。v1 字段（spawn/goal/platforms）语义不变并保持向后兼容；v2 新增可选集合。见 docs/contracts/v2-sim-contract.md §7。",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["spawn", "goal", "platforms"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-zA-Z0-9_-]+$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "spawn": { "$ref": "#/$defs/point" },
+    "goal": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["x", "y", "z", "r"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" },
+        "r": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "platforms": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["x", "y", "z", "w", "h", "d"],
+        "properties": {
+          "x": { "type": "number" },
+          "y": { "type": "number" },
+          "z": { "type": "number" },
+          "w": { "type": "number", "exclusiveMinimum": 0 },
+          "h": { "type": "number", "exclusiveMinimum": 0 },
+          "d": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "coins": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["x", "y", "z", "r"],
+        "properties": {
+          "x": { "type": "number" },
+          "y": { "type": "number" },
+          "z": { "type": "number" },
+          "r": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      },
+      "default": []
+    },
+    "enemies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["id", "from", "to", "speed", "half"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "from": { "$ref": "#/$defs/point" },
+          "to": { "$ref": "#/$defs/point" },
+          "speed": { "type": "number", "minimum": 0 },
+          "half": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["x", "y", "z"],
+            "properties": {
+              "x": { "type": "number", "exclusiveMinimum": 0 },
+              "y": { "type": "number", "exclusiveMinimum": 0 },
+              "z": { "type": "number", "exclusiveMinimum": 0 }
+            }
+          }
+        }
+      },
+      "default": []
+    },
+    "checkpoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["x", "y", "z", "r"],
+        "properties": {
+          "x": { "type": "number" },
+          "y": { "type": "number" },
+          "z": { "type": "number" },
+          "r": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      },
+      "default": []
+    }
+  },
+  "$defs": {
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "z"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" }
+      }
+    }
+  }
+}

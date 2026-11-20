@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mario3d.local/contracts/v2-snapshot.schema.json",
+  "title": "WorldSnapshot v2",
+  "description": "snapshot(world) 的返回结构。v1 字段（state/player/respawns/elapsedMs/stepCount）语义不变；v2 只新增字段与 state 枚举值。见 docs/contracts/v2-sim-contract.md §2.3。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "state",
+    "player",
+    "respawns",
+    "elapsedMs",
+    "stepCount"
+  ],
+  "properties": {
+    "state": {
+      "description": "v1 三值保持，新增 gameover。",
+      "enum": ["running", "respawning", "won", "gameover"]
+    },
+    "player": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "z", "vx", "vy", "vz"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" },
+        "vx": { "type": "number" },
+        "vy": { "type": "number" },
+        "vz": { "type": "number" }
+      }
+    },
+    "respawns": {
+      "description": "自上次 restart 以来的重生次数。",
+      "type": "integer",
+      "minimum": 0
+    },
+    "elapsedMs": {
+      "description": "模拟时间（毫秒）。won/gameover 后冻结。",
+      "type": "number",
+      "minimum": 0
+    },
+    "stepCount": {
+      "description": "累计固定 tick 数。",
+      "type": "integer",
+      "minimum": 0
+    },
+    "health": {
+      "description": "v2 新增。生命值；默认 MAX_HEALTH=3。",
+      "type": "integer",
+      "minimum": 0
+    },
+    "coins": {
+      "description": "v2 新增。已拾取金币数，restart 归零。",
+      "type": "integer",
+      "minimum": 0
+    },
+    "checkpointIndex": {
+      "description": "v2 新增。最近激活检查点序号；无检查点为 -1。",
+      "type": "integer",
+      "minimum": -1
+    },
+    "invulnerableMs": {
+      "description": "v2 新增。剩余无敌时间（毫秒），0 表示未无敌。",
+      "type": "number",
+      "minimum": 0
+    },
+    "hangTimeMs": {
+      "description": "v2 新增。土狼时间剩余（毫秒），用于测试。",
+      "type": "number",
+      "minimum": 0
+    },
+    "jumpBufferMs": {
+      "description": "v2 新增。跳跃缓冲剩余（毫秒），用于测试。",
+      "type": "number",
+      "minimum": 0
+    },
+    "facing": {
+      "description": "v2 新增。朝向角（弧度，atan2(vx,vz) 语义；静止时保持上一值）。",
+      "type": "number"
+    },
+    "grounded": {
+      "description": "v2 新增。是否站在平台顶面。",
+      "type": "boolean"
+    },
+    "levelId": {
+      "description": "v2 新增。关卡 id；缺省为 'level1'。",
+      "type": "string",
+      "minLength": 1
+    },
+    "goal": {
+      "description": "v2 新增。终点状态。",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reached"],
+      "properties": {
+        "reached": { "type": "boolean" }
+      }
+    },
+    "eventsDropped": {
+      "description": "v2 新增。事件队列溢出丢弃数（上限 256）。",
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}
