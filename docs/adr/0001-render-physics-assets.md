@@ -4,7 +4,7 @@
 - 日期：2026-11-20
 - 卡片：A1 / issue #7（epic 6「3D 平台跳跃 v2：可玩的垂直切片」）
 - 决策者：architect
-- supersedes：无；被取代：无
+- supersedes：无；被取代（部分）：`docs/adr/0002-quantized-jump-height.md`（取代风险表 #1 的可变跳高实现）
 - 配套契约（冻结）：
   - `docs/contracts/v2-sim-contract.md`
   - `docs/contracts/v2-level.schema.json`
@@ -254,7 +254,7 @@ src/main.js       ← 唯一装配点
 
 | # | 风险/假设 | 验证方式 | 不成立时的动作 |
 |---|---|---|---|
-| 1 | 可变跳高 + 土狼/缓冲在 30/144 Hz 下仍满足 A4 的 ≤ 0.05 m | DEV1 第一张测试即跑 A4 与等效输入 | 调整截断时机/常量（不改验收） |
+| 1 | 可变跳高 + 土狼/缓冲在 30/144 Hz 下仍满足 A4 的 ≤ 0.05 m | DEV1 第一张测试即跑 A4 与等效输入 | 调整截断时机/常量（不改验收）；**实际处置见 ADR 0002** |
 | 2 | 标题覆盖层不暂停模拟，A7 仍能在 3 s 内读到 `running` 且按 `d` 位移 | 本地 Playwright 复跑 A7 | 覆盖层改为纯视觉、输入直通 |
 | 3 | importmap 前缀映射 + addons 相对导入在 Safari/Firefox 最新版可用 | TR1 增加 FF 运行；UAT Safari 冒烟 | 退回单文件 addons 打包（新 ADR） |
 | 4 | 能找到 CC0 且含 idle/run/jump/fall 的 glTF 角色 | DSN1 在 DEV3 开工前给出资产与映射表 | 用 Kenney/Quaternius CC0 角色 + 别名映射 |
