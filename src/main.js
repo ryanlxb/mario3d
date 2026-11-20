@@ -9,6 +9,7 @@ import { createWorld, step, snapshot } from './sim/index.js';
 import { createInputLatch } from './input/keys.js';
 import { createWorldView } from './render/scene.js';
 import { createFollowCamera } from './render/camera.js';
+import { applyViewport, projectionAspect } from './render/projection.js';
 
 const LEVEL_URL = './assets/levels/level1.json';
 // MAX_FRAME_DT also lives in src/sim/tuning.js (contract §6.1); duplicated here
@@ -52,7 +53,24 @@ async function boot() {
   container.appendChild(renderer.domElement);
 
   const view = createWorldView(level);
-  const follow = createFollowCamera(window.innerWidth / window.innerHeight);
+  const follow = createFollowCamera({ platforms: level.platforms });
+  // The rig is plain math (so tests can drive it in Node); copy its state onto
+  // a real perspective camera for rendering.
+  const renderCamera = new THREE.PerspectiveCamera(
+    follow.config.FOV_VERTICAL,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    200,
+  );
+  const lookAt = new THREE.Vector3();
+
+  function syncCamera() {
+    const c = follow.state();
+    renderCamera.position.set(c.x, c.y, c.z);
+    const t = follow.target();
+    lookAt.set(t.x, t.y, t.z);
+    renderCamera.lookAt(lookAt);
+  }
 
   const hudState = document.getElementById('hud-state');
   const hudRespawns = document.getElementById('hud-respawns');
@@ -68,7 +86,10 @@ async function boot() {
     const width = window.innerWidth;
     const height = window.innerHeight;
     renderer.setSize(width, height);
-    follow.setAspect(width / height);
+    // MUST update the *render* camera's projection on every resize; updating
+    // only the rig's aspect leaves the rendered image stretched (regression
+    // introduced when the rig was split out of the render camera).
+    applyViewport(renderCamera, width, height);
   }
 
   window.addEventListener('keydown', onKeyDown);
@@ -81,7 +102,10 @@ async function boot() {
   window.__MARIO3D__ = Object.freeze({
     snapshot: () => snapshot(world),
     view: () => ({
-      camera: follow.state(),
+      // `aspect` is additive (not in contract §8.1; readers ignore it). It is
+      // derived from the projection matrix, not from `.aspect`, so it also
+      // proves updateProjectionMatrix() ran on the last resize.
+      camera: { ...follow.state(), aspect: projectionAspect(renderCamera) },
       character: {
         visible: view.character.visible,
         clip: view.character.clip,
@@ -111,8 +135,9 @@ async function boot() {
     const snap = snapshot(world);
     view.sync(snap, dt);
     follow.update(snap, dt);
+    syncCamera();
     updateHud(snap);
-    renderer.render(view.scene, follow.camera);
+    renderer.render(view.scene, renderCamera);
 
     requestAnimationFrame(frame);
   }
@@ -120,8 +145,9 @@ async function boot() {
   const initial = snapshot(world);
   view.sync(initial, 0);
   follow.update(initial, 0);
+  syncCamera();
   updateHud(initial);
-  renderer.render(view.scene, follow.camera);
+  renderer.render(view.scene, renderCamera);
   requestAnimationFrame(frame);
 }
 
