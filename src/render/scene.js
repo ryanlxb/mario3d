@@ -74,8 +74,32 @@ export function createWorldView(level) {
   flag.position.set(0.45, 2.25, 0);
   goal.add(flag);
 
-  goal.position.set(level.goal.x, 0, level.goal.z);
+  goal.position.set(level.goal.x, level.goal.y ?? 0, level.goal.z);
   scene.add(goal);
+
+  // Checkpoint markers (Q6: a readable in-world landmark, no UI text / audio).
+  // A slim post plus a ring at the respawn point; activated ones scale up a
+  // little (`sync` below).
+  const checkpointMarkers = [];
+  for (const cp of level.checkpoints || []) {
+    const marker = new THREE.Group();
+    const post = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.06, 1.6, 6),
+      new THREE.MeshLambertMaterial({ color: 0xf2f5ff, flatShading: true }),
+    );
+    post.position.y = 0.8;
+    marker.add(post);
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(cp.r * 0.5, 0.08, 8, 16),
+      new THREE.MeshLambertMaterial({ color: 0x5ad0a0, flatShading: true }),
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.9;
+    marker.add(ring);
+    marker.position.set(cp.x, cp.y, cp.z);
+    checkpointMarkers.push(marker);
+    scene.add(marker);
+  }
 
   const character = createCharacter({ url: level.characterUrl });
   scene.add(character.group);
@@ -94,6 +118,10 @@ export function createWorldView(level) {
     sync(snap, dt) {
       character.sync(snap, dt);
       flag.rotation.y = snap.state === 'won' ? 0.6 : 0;
+      // Activated checkpoints stand out slightly (purely visual).
+      checkpointMarkers.forEach((marker, index) => {
+        marker.scale.setScalar(index <= snap.checkpointIndex ? 1.15 : 1);
+      });
     },
   };
 }

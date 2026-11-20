@@ -101,27 +101,26 @@ async function boot() {
   // the v2 render view (docs/contracts/v2-sim-contract.md §8.1).
   window.__MARIO3D__ = Object.freeze({
     snapshot: () => snapshot(world),
-    view: () => ({
-      // `aspect` is additive (not in contract §8.1; readers ignore it). It is
-      // derived from the projection matrix, not from `.aspect`, so it also
-      // proves updateProjectionMatrix() ran on the last resize.
-      camera: { ...follow.state(), aspect: projectionAspect(renderCamera) },
-      character: {
-        visible: view.character.visible,
-        clip: view.character.clip,
-        assets: { character: view.character.status },
-      },
-      ui: {
-        phase: world.state === 'won' ? 'won' : 'playing',
-        overlayVisible: false,
-      },
-      hud: {
-        coins: '0',
-        time: `${(world.elapsed).toFixed(2)}`,
-        health: '3',
-      },
-      audio: { available: false, unlocked: false, muted: false },
-    }),
+    view: () => {
+      const snap = snapshot(world);
+      const phase =
+        snap.state === 'won' ? 'won' : snap.state === 'gameover' ? 'gameover' : 'playing';
+      return {
+        camera: { ...follow.state(), aspect: projectionAspect(renderCamera) },
+        character: {
+          visible: view.character.visible,
+          clip: view.character.clip,
+          assets: { character: view.character.status },
+        },
+        ui: { phase, overlayVisible: false },
+        hud: {
+          coins: `${snap.coins}/${world.coins.length}`,
+          time: `${(snap.elapsedMs / 1000).toFixed(2)}`,
+          health: `${snap.health}`,
+        },
+        audio: { available: false, unlocked: false, muted: false },
+      };
+    },
   });
 
   let last = performance.now();
