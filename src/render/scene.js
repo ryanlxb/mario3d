@@ -101,6 +101,42 @@ export function createWorldView(level) {
     scene.add(marker);
   }
 
+  // --- v2 entities: coins + enemies ---------------------------------------
+  // Visuals only. They are driven by the snapshot (positions) and the event
+  // queue (pickup / stomp / hurt flashes) — never by writing sim state
+  // (contract §9.3).
+  const coinGroup = new THREE.Group();
+  const coinMeshes = (level.coins || []).map((coin, index) => {
+    const mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.26, 0.26, 0.08, 12),
+      new THREE.MeshLambertMaterial({ color: 0xf5c542, flatShading: true }),
+    );
+    mesh.rotation.x = Math.PI / 2;
+    mesh.position.set(coin.x, coin.y, coin.z);
+    mesh.userData.coinIndex = index;
+    coinGroup.add(mesh);
+    return mesh;
+  });
+  scene.add(coinGroup);
+
+  const enemyGroup = new THREE.Group();
+  const enemyById = new Map();
+  const enemyMeshes = (level.enemies || []).map((enemy) => {
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.9, 1.0, 0.9),
+      new THREE.MeshLambertMaterial({ color: 0x7a4b8f, flatShading: true }),
+    );
+    const from = enemy.from || enemy;
+    mesh.position.set(from.x, from.y, from.z);
+    enemyGroup.add(mesh);
+    enemyById.set(enemy.id, mesh);
+    return mesh;
+  });
+  scene.add(enemyGroup);
+
+  const HURT_FLASH_SECONDS = 0.35;
+  let hurtFlash = 0;
+
   const character = createCharacter({ url: level.characterUrl });
   scene.add(character.group);
   // Kick off the glTF load after the first frame is committed; the placeholder
@@ -115,13 +151,63 @@ export function createWorldView(level) {
     character,
     playerMesh: character.group,
     goalFlag: flag,
-    sync(snap, dt) {
+    // `enemies` is a read-only projection of the sim's enemy list (positions +
+    // alive flag), supplied by main.js. The render layer never writes it
+    // (contract §9.3); the patrol maths stays in src/sim.
+    sync(snap, dt, events = [], enemies = []) {
       character.sync(snap, dt);
       flag.rotation.y = snap.state === 'won' ? 0.6 : 0;
       // Activated checkpoints stand out slightly (purely visual).
       checkpointMarkers.forEach((marker, index) => {
         marker.scale.setScalar(index <= snap.checkpointIndex ? 1.15 : 1);
       });
+
+      // Coins spin until collected. `snap.coins` exposes only the total, so a
+      // coin hides from its own pickup event; the index comparison covers a
+      // frame that sampled the snapshot before the event was drained.
+      for (const mesh of coinMeshes) {
+        mesh.rotation.z += dt * 2.4;
+        if (mesh.userData.coinIndex < snap.coins) mesh.visible = false;
+      }
+      for (const event of events) {
+        if (event.type === 'coin') {
+          const mesh = coinMeshes[event.index];
+          if (mesh) mesh.visible = false;
+        } else if (event.type === 'stomp') {
+          const mesh = enemyById.get(event.enemyId);
+          if (mesh) mesh.visible = false;
+        } else if (event.type === 'hurt') {
+          hurtFlash = HURT_FLASH_SECONDS;
+        } else if (event.type === 'restart') {
+          // Defensive: restart is not emitted today, but a full reset must
+          // bring every coin/enemy visual back.
+          restoreVisuals();
+        }
+      }
+
+      for (const [index, mesh] of enemyMeshes.entries()) {
+        const enemy = enemies[index];
+        if (!enemy) continue;
+        mesh.position.set(enemy.x, enemy.y, enemy.z);
+        mesh.visible = enemy.alive !== false;
+      }
+
+      // Brief flicker on the character after taking damage, but never show it
+      // while the sim hides it (respawning).
+      if (hurtFlash > 0) {
+        hurtFlash = Math.max(0, hurtFlash - dt);
+        if (snap.state !== 'respawning') {
+          character.group.visible = Math.floor(hurtFlash * 20) % 2 === 0;
+        }
+      }
     },
+    /** Full-world reset (restart): show every coin and enemy again. */
+    restoreVisuals,
   };
+
+  function restoreVisuals() {
+    hurtFlash = 0;
+    for (const mesh of coinMeshes) mesh.visible = true;
+    for (const mesh of enemyMeshes) mesh.visible = true;
+  }
 }

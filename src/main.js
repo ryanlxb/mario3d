@@ -5,7 +5,7 @@
 // keydown+keyup pair that lands between two rendered frames is never dropped.
 
 import * as THREE from 'three';
-import { createWorld, step, snapshot } from './sim/index.js';
+import { createWorld, step, snapshot, drainEvents } from './sim/index.js';
 import { createInputLatch } from './input/keys.js';
 import { createWorldView } from './render/scene.js';
 import { createFollowCamera } from './render/camera.js';
@@ -73,13 +73,23 @@ async function boot() {
   }
 
   const hudState = document.getElementById('hud-state');
+  const hudCoins = document.getElementById('hud-coins');
+  const hudHealth = document.getElementById('hud-health');
   const hudRespawns = document.getElementById('hud-respawns');
   const hudTime = document.getElementById('hud-time');
 
   function updateHud(snap) {
     hudState.textContent = snap.state;
+    hudCoins.textContent = `coins ${snap.coins}`;
+    hudHealth.textContent = `health ${snap.health}`;
     hudRespawns.textContent = `respawns ${snap.respawns}`;
     hudTime.textContent = `${(snap.elapsedMs / 1000).toFixed(2)}s`;
+  }
+
+  // Drag any coin/enemy visual back on screen after a restart (contract §3.4
+  // restores the whole world; the render layer is not told which events fired).
+  function maybeRestoreVisuals(snap) {
+    if (snap.stepCount === 0 && snap.elapsedMs === 0) view.restoreVisuals();
   }
 
   function onResize() {
@@ -102,10 +112,16 @@ async function boot() {
   window.__MARIO3D__ = Object.freeze({
     snapshot: () => snapshot(world),
     view: () => {
+      // HUD text is derived from the snapshot only (contract §9.5).
       const snap = snapshot(world);
+      // `phase` carries the full v2 state machine: gameover must be visible
+      // (a won/gameover world freezes, so reader-side overlays key off it).
       const phase =
         snap.state === 'won' ? 'won' : snap.state === 'gameover' ? 'gameover' : 'playing';
       return {
+        // `aspect` is additive (not in contract §8.1; readers ignore it). It is
+        // derived from the projection matrix, not from `.aspect`, so it also
+        // proves updateProjectionMatrix() ran on the last resize.
         camera: { ...follow.state(), aspect: projectionAspect(renderCamera) },
         character: {
           visible: view.character.visible,
@@ -123,6 +139,11 @@ async function boot() {
     },
   });
 
+  // Read-only projection of the sim's enemy list for the render layer.
+  function enemyView(w) {
+    return w.enemies.map((e) => ({ x: e.x, y: e.y, z: e.z, alive: e.alive }));
+  }
+
   let last = performance.now();
   function frame(now) {
     const dt = Math.min((now - last) / 1000, MAX_FRAME_DT);
@@ -132,7 +153,11 @@ async function boot() {
     step(world, latch.consume(), dt);
 
     const snap = snapshot(world);
-    view.sync(snap, dt);
+    // Drain exactly once per frame: the render layer consumes the queue, and
+    // nothing else may (contract §2.4).
+    const events = drainEvents(world);
+    maybeRestoreVisuals(snap);
+    view.sync(snap, dt, events, enemyView(world));
     follow.update(snap, dt);
     syncCamera();
     updateHud(snap);

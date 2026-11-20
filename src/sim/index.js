@@ -47,6 +47,10 @@ const STATE_GAMEOVER = 'gameover';
 // vertically of the player centre.
 const CHECKPOINT_HALF_Y = 1.5;
 
+// Facing the player spawns with (and the value `restart` restores, contract
+// §3.4: a restarted world is indistinguishable from a fresh one).
+const SPAWN_FACING = 1;
+
 function spawnVelocity() {
   return { vx: 0, vy: 0, vz: 0 };
 }
@@ -74,7 +78,7 @@ export function createWorld(rawLevel) {
     coyoteTicks: 0,
     jumpHoldTicks: 0,
     jumping: false,
-    facing: 1,
+    facing: SPAWN_FACING,
     // Optional v2 entities (levels without them behave exactly like v1).
     coins: level.coins.map((c) => ({ ...c, collected: false })),
     enemies: level.enemies.map((e) => ({
@@ -486,6 +490,9 @@ function handleRestart(world) {
   world.checkpointIndex = -1;
   world.goalReached = false;
   world.invulnerableMs = 0;
+  // A restart must also undo the facing a walk left the world in, otherwise
+  // the restarted snapshot would differ from a fresh world (ENT-06).
+  world.facing = SPAWN_FACING;
   // Entities are part of the run: a restart restores every coin and enemy
   // (contract §3.4 / §5.2 / §5.3).
   for (const coin of world.coins) coin.collected = false;
@@ -649,9 +656,14 @@ export function sortTimeline(timeline) {
 // not depend on the render frame rate.
 export function stepTimeline(world, timeline, dt, phase = 0) {
   const safeDt = cleanDt(dt);
-  if (world.state === STATE_WON || world.state === STATE_GAMEOVER) return;
-
   const events = normalizeEvents(timeline, phase);
+
+  // `won` / `gameover` freeze the clock, but `restart` must still reach the
+  // world (§3.4). The timeline is evaluated at the frozen `world.elapsed`.
+  if (world.state === STATE_WON || world.state === STATE_GAMEOVER) {
+    if (inputFromEvents(events, world.elapsed).restart) handleRestart(world);
+    return;
+  }
 
   if (world.state === STATE_RESPAWNING) {
     respawnFrame(world, safeDt);
