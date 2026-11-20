@@ -1,29 +1,35 @@
 // Browser entry point: loads the level, drives the deterministic simulation at
 // the render frame rate, and exposes a read-only snapshot for acceptance tests.
+//
+// Raw keyboard input goes through `createInputLatch()` (contract §3.2) so a
+// keydown+keyup pair that lands between two rendered frames is never dropped.
 
 import * as THREE from 'three';
 import { createWorld, step, snapshot } from './sim/index.js';
-import { toInput } from './input/keys.js';
+import { createInputLatch } from './input/keys.js';
 import { createWorldView } from './render/scene.js';
 import { createFollowCamera } from './render/camera.js';
 
 const LEVEL_URL = './assets/levels/level1.json';
-const MAX_FRAME_DT = 0.1; // clamp tab-switch spikes so the accumulator cannot explode
+// MAX_FRAME_DT also lives in src/sim/tuning.js (contract §6.1); duplicated here
+// only because main.js cannot import tuning values without pulling sim into the
+// render graph. Keep the two in sync.
+const MAX_FRAME_DT = 0.1;
 
-const pressed = new Set();
+const latch = createInputLatch();
 
 function onKeyDown(event) {
   const key = event.key;
   if (key === ' ' || key.startsWith('Arrow')) event.preventDefault();
-  pressed.add(key.toLowerCase());
+  latch.press(key);
 }
 
 function onKeyUp(event) {
-  pressed.delete(event.key.toLowerCase());
+  latch.release(event.key);
 }
 
 function onBlur() {
-  pressed.clear();
+  latch.clear();
 }
 
 async function loadLevel() {
@@ -99,7 +105,8 @@ async function boot() {
     const dt = Math.min((now - last) / 1000, MAX_FRAME_DT);
     last = now;
 
-    step(world, toInput(pressed), dt);
+    // One consume per rendered frame: held keys + any sub-frame press edge.
+    step(world, latch.consume(), dt);
 
     const snap = snapshot(world);
     view.sync(snap, dt);
@@ -119,8 +126,9 @@ async function boot() {
 }
 
 boot().catch((error) => {
-  // Surface boot failures in the HUD instead of failing silently.
+  // Contract §7.3: surface boot failures in the HUD and log exactly one error;
+  // throwing again would double-report (and A7 forbids stray console.error).
   const hud = document.getElementById('hud-state');
   if (hud) hud.textContent = `boot error: ${error.message}`;
-  throw error;
+  console.error(error);
 });

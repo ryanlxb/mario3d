@@ -1,15 +1,21 @@
 // Deterministic fixed-step physics constants and helpers.
 // Units: meters, seconds. See specs/1/spec.md "运行状态契约".
+// All tuning values live in ./tuning.js (single source, contract §6.1); this
+// module re-exports the geometry constants so existing imports keep working.
 
-export const FIXED_DT = 1 / 120;
-export const GRAVITY = 25;
-export const JUMP_SPEED = 9;
-export const MOVE_SPEED = 6;
-export const PLAYER_HALF_X = 0.4;
-export const PLAYER_HALF_Y = 0.8;
-export const PLAYER_HALF_Z = 0.4;
-export const FALL_KILL_Y = -10;
-export const RESPAWN_DELAY = 0.5;
+export {
+  FIXED_DT,
+  GRAVITY,
+  JUMP_SPEED,
+  MOVE_SPEED,
+  PLAYER_HALF_X,
+  PLAYER_HALF_Y,
+  PLAYER_HALF_Z,
+  FALL_KILL_Y,
+  RESPAWN_DELAY,
+} from './tuning.js';
+
+import { PLAYER_HALF_X, PLAYER_HALF_Y, PLAYER_HALF_Z } from './tuning.js';
 
 // Platform box: {x,y,z} is the center, {w,h,d} the full extents.
 export function platformTop(p) {

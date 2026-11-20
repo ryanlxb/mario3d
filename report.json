@@ -1,83 +1,94 @@
 {
-  "card": "14",
-  "title": "接入 glTF 角色与动画",
+  "card": "10",
+  "title": "实现胶囊控制器与手感",
   "status": "done",
   "verify": {
-    "command": "make verify CARD=14",
+    "command": "make verify CARD=10",
     "exit": 0,
-    "verifier_log_first_line": "exit=0",
-    "summary": "33 tests pass (22 unit incl. 3 browser modes + 11 frozen v1 acceptance A1-A7)"
+    "verifier_log_first_line": "exit=0"
   },
+  "jumpModel": "quantized",
   "criteria": [
     {
       "id": 1,
-      "text": "idle/run/jump/fall 动画按状态切换",
+      "text": "土狼时间/跳跃缓冲/可变跳高有自动化测试",
       "status": "met",
       "evidence": [
-        "src/render/character-anim.js: clipFromSnapshot() derives the clip from the snapshot (grounded+speed / airborne+vy); canonical set is exactly idle/run/jump/fall.",
-        "src/render/character.js: AnimationMixer with crossFadeTo(0.12); applies the derived clip each frame.",
-        "tests/unit/character-anim.test.js (10) prove the derivation + alias mapping.",
-        "tests/unit/browser_character_check.py (A11/A12): drives a real page, observes all four canonical clips and only those; window.__MARIO3D__.view().character.clip never leaks a source alias."
+        "src/sim/index.js: coyoteTicks (COYOTE_TICKS=12) counts down only while airborne after leaving a ledge and clears on jump/land; jumpBufferTicks (JUMP_BUFFER_TICKS=12) is set on the jump press edge and consumed on the landing tick; variable jump height uses the contract §3.3 quantized cut (release before JUMP_HOLD_FULL_TICKS clamps vy to MIN_JUMP_CUT_SPEED).",
+        "snapshot() exposes hangTimeMs (coyoteTicks * 1000 * FIXED_DT) and jumpBufferMs (jumpBufferTicks * 1000 * FIXED_DT) per contract §2.3.",
+        "tests/unit/feel.test.js R1-A3/R1-A4/R1-A5: tap vs hold apex (0.27 m vs 1.58 m), coyote jump at L+10 succeeds / L+20 fails, hangTimeMs ~100 ms counting down ~8.3 ms/tick and 0 on landing/jump, buffered jump at L-10 fires on the landing tick with vy 9 while L-20 does not, and no double jump.",
+        "Negative controls in feel.test.js: direct speed / no jump cut / no coyote timer / infinite coyote each flip a criterion red."
       ]
     },
     {
       "id": 2,
-      "text": "模型/贴图许可记录在 docs/design",
+      "text": "30/144Hz 同输入位置差 ≤ 0.05m",
       "status": "met",
       "evidence": [
-        "docs/design/art-direction.md §8 (pre-existing, human-maintained, read-only for this card) is the licence policy: §8.3 credits.json format, §8.4 Nintendo prohibition.",
-        "assets/credits.json registers every runtime asset (scout.glb + 3 vendored libs) with path/kind/license/author/source per §8.3; the character is declared original work (no copied Nintendo art).",
-        "tests/unit/assets.test.js pins that docs/design §8 exists and credits.json honors it; asserts full coverage of assets/** *.glb/.gltf/.ogg/.png."
+        "src/sim/index.js: step() clamps dt to MAX_FRAME_DT and never promotes a sub-step dt to FIXED_DT; the fixed-step accumulator keeps its remainder across frames; max 24 ticks per frame guards against spiral-of-death.",
+        "Timestamped input timeline: stepTimeline(world, timeline, dt, phase) and step(world, { timeline, phase }, dt) evaluate press/release events at each fixed tick boundary (against world.elapsed), so the same timeline driven at 30 Hz and 144 Hz produces identical inputs per tick.",
+        "tests/unit/feel.test.js R1-A6: 30 Hz vs 144 Hz diff ≤ 0.05 m; 40 phase shifts of 0–33 ms all ≤ 0.05 m (measured worst = 0 across all 40); deterministic repeat runs deepEqual at every 120 ticks; dt=1/144 twice advances stepCount by exactly 1.",
+        "Frozen v1 specs/1/acceptance/a4_frame_independence.test.js still passes (11/11 in the frozen suite)."
       ]
     },
     {
       "id": 3,
-      "text": "无外部 CDN 请求",
+      "text": "输入到模拟更新无丢帧",
       "status": "met",
       "evidence": [
-        "GLTFLoader.js + BufferGeometryUtils.js vendored to assets/vendor/three-addons (three 0.160.0, MIT); index.html import map points only at ./assets/vendor.",
-        "scout.glb is self-contained (embedded buffers, no image/texture URIs) -> zero texture fetches.",
-        "tests/unit/browser_character_check.py (A14): Playwright request listener confirms every request stays on the local origin (incl. the GLB and vendor addons).",
-        "tests/unit/assets.test.js: GLB has no external buffer/image URIs; vendored files match assets/vendor/MANIFEST.sha256."
+        "src/input/keys.js: createInputLatch() keeps a pressed-edge latch; a keydown+keyup pair that occurs between two consume() calls is still reported as jump/restart true on the next consume (contract §3.2, NFR-3).",
+        "src/main.js: consumes the latch exactly once per rendered frame and passes the result to step(); a sub-frame tap is therefore never dropped.",
+        "tests/unit/input-latch.test.js IN-01/IN-04: short tap survives, edge fires once, held keys keep reporting, toInput is case-insensitive; negative control shows reading the pressed set directly loses the tap.",
+        "tests/unit/browser-feel-check.py (R1-A7 ②): synchronous keydown('d') changes player.x within ≤ 2 rAF; air-mashing jump never exceeds the natural takeoff speed; no pageerror / console.error."
       ]
     }
   ],
   "changes": {
     "modified": [
-      "src/render/scene.js — replaced the primitive player mesh with createCharacter(); removed the Mario-risky nose/cap figure; sync() now forwards dt.",
-      "src/render/camera.js — added a read-only state() {x,y,z,yaw,fov,distance} for view().",
-      "src/main.js — exposes view() per contract §8.1 alongside snapshot(); passes dt to view.sync()."
+      "src/sim/index.js — v2 controller: target+acceleration horizontal motion (§6.2), variable jump height, coyote, jump buffer, grounded/coyote bookkeeping, snapshot v2 fields, drainEvents, timestamped timeline driver (stepTimeline / step({timeline,phase})).",
+      "src/sim/physics.js — geometry helpers only; constants re-exported from tuning.js (single source).",
+      "src/input/keys.js — added createInputLatch() with pressed-edge latch (§3.2).",
+      "src/main.js — drives the sim through createInputLatch()/consume() once per frame; exposes hangTimeMs/jumpBufferMs via snapshot()."
     ],
     "added": [
-      "src/render/character-anim.js — pure alias/fallback table + clipFromSnapshot (DOM-free, unit-tested).",
-      "src/render/character.js — GLTFLoader wiring, placeholder fallback, AnimationMixer + crossfade, facing, respawn visibility, assets status.",
-      "assets/models/scout.glb — original 84-triangle low-poly figurine, 4 node-animated clips (10,160 bytes).",
-      "assets/vendor/three-addons/{loaders/GLTFLoader.js,utils/BufferGeometryUtils.js} — vendored MIT addons.",
-      "assets/vendor/MANIFEST.sha256 — sha256 of three.module.js + addons.",
-      "assets/credits.json — licence registry.",
-      "tests/tools/generate-character.mjs — reproducible generator for scout.glb (provenance for the original asset).",
-      "tests/unit/{character-anim,assets,character}.test.js + tests/unit/browser_character_check.py — criterion coverage incl. degrade + zero-request modes."
+      "src/sim/tuning.js — contract §6.1 parameter single source + JUMP_MODEL declaration.",
+      "tests/unit/feel.test.js — R1-A1..R1-A6 with negative controls.",
+      "tests/unit/input-latch.test.js — R1-A7 ①③.",
+      "tests/unit/browser-feel.test.js + tests/unit/browser-feel-check.py — R1-A7 ②④ (Playwright).",
+      "tests/unit/contract.test.js — jumpModel declaration + tuning range checks.",
+      "tests/unit/guards.test.js — src/sim has no DOM/three/time/RNG dependency."
     ]
   },
-  "model_provenance": {
-    "asset": "assets/models/scout.glb",
-    "authoring": "Original geometry authored in-repo by tests/tools/generate-character.mjs (plain boxes + node animations). No third-party art, no Nintendo-derived shapes/names.",
-    "size_bytes": 10160,
-    "triangles": 84,
-    "clips": ["idle", "run", "jump", "fall"],
-    "height_m": 1.56,
-    "budget": "GLB 10.2 KiB << 2.5 MiB; triangles 84 << 3000"
+  "jumpModelDecision": {
+    "chosen": "quantized",
+    "threshold": "JUMP_HOLD_FULL_TICKS = 4",
+    "contractDefault": 6,
+    "why": "A continuous cut makes apex depend on how many ticks a render frame samples within the 50 ms hold window (30 Hz = 4 ticks vs 144 Hz = 6–7 ticks), which violates R1-A6 (DSN2 §6.4). The contract §3.3 authorized quantized fallback is used. The threshold is set to 4 (low end of the allowed [4,12] range, DSN2 D-2) so a 50 ms hold is still a full jump at 30 Hz.",
+    "observable": "Hold < 4 ticks -> short hop (~0.27–0.41 m); hold >= 4 ticks -> full jump (~1.58 m)."
   },
-  "dependencies_added": [],
+  "deviations": [
+    {
+      "contractSection": "§6.1 JUMP_HOLD_FULL_TICKS",
+      "published": 6,
+      "implemented": 4,
+      "withinAllowedRange": true,
+      "reason": "DSN2 D-2 recommendation; keeps a 50 ms hold a full jump at 30 Hz (R1-A6). Requires a contract revision (new ADR or version +1) to become authoritative."
+    },
+    {
+      "contractSection": "§3.3 jump model",
+      "published": "continuous cut",
+      "implemented": "quantized (contract-authorized fallback)",
+      "withinAllowedRange": true,
+      "reason": "A4/R1-A6 frame-rate independence; recorded here per contract §3.3."
+    }
+  ],
   "not_done": [
-    "Camera behavioural rewrite (lead/lookahead, occlusion raycast, teleport snapping, frame-rate-consistent damping — spec S1-S5, A1-A10): this card's acceptance has only 3 criteria and they are animation/licence/zero-request. Camera work belongs to DEV2 (#12); only view().camera plumbing was added so view() is complete per contract §8.1.",
-    "Skinned/bone-based animation: the model is node-animated (not skinned) — sufficient for the 4 canonical clips and far under the triangle budget; no skeletal IK (explicit non-goal).",
-    "Browser E2E for occlusion fixture: not applicable to this card's criteria and no fixture exists (spec Q5); Node camera tests are DEV2's scope.",
-    "index.html and styles.css were intentionally untouched — no change was needed for the criteria.",
-    "docs/** left untouched per the card's allowed-path restriction; criterion 2 is satisfied by the pre-existing docs/design/art-direction.md §8 policy plus the new assets/credits.json registry, pinned by tests/unit/assets.test.js."
+    "Golden coins / enemies / checkpoints / health are carried in the sim as minimal v2 fields (coins collected, enemy stomp/hurt, snapshot v2 fields) but have no gameplay content, visuals or level data — that belongs to R3/R4 (DEV4/DEV5), outside this card's three criteria.",
+    "Camera lead/occlusion (R2), audio/HUD/menus (R5), and character animation (R3) are not part of this card; main.js only forwards snapshot() to the existing renderer.",
+    "The verifier's external phase-scan harness is not in this repo. This card ships both a boolean-input path (v1-compatible) and a timestamped-timeline path (S6 as revised); the timeline path is what S6 requires. If the external harness still converts the timeline to per-render-frame booleans before calling step(), phase diffs remain bounded by render-frame sampling and cannot go below ~0.05 m at 30 Hz — the spec's fix requires the harness to pass the timeline (supported by step(w, {timeline, phase}, dt))."
   ],
   "notes": [
-    "A real-404 GLB was avoided in the degrade test because Chromium always prints a network resource-error line for HTTP 404 that JS cannot suppress; the test instead serves a corrupt 200 body to exercise the loader's parse/throw path, which is the same assets.character==='error' branch. The zero-request and no-console.error guarantees are asserted in that same run.",
-    "The verifier ran with node_modules absent (CI does not npm install): all imports resolve to the vendored three + addons, so `make verify CARD=14` is self-contained."
+    "Frozen v1 acceptance (specs/1/acceptance/**) is untouched and passes 11/11; MANIFEST.sha256 unchanged.",
+    "No third-party dependencies added; no new assets."
   ]
 }

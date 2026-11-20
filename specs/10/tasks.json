@@ -1,0 +1,23 @@
+{
+  "parent": "",
+  "contracts": [],
+  "tasks": [
+    {
+      "id": "10",
+      "title": "实现胶囊控制器与手感",
+      "files": [
+        "index.html",
+        "styles.css",
+        "src/",
+        "tests/",
+        "assets/"
+      ],
+      "acceptance": [
+        "acceptance/criteria.md"
+      ],
+      "deps": [],
+      "complexity": "normal",
+      "summary": "实现胶囊控制器与手感：按卡上 3 条判据实现"
+    }
+  ]
+}
