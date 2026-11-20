@@ -1,20 +1,39 @@
 // Deterministic platformer simulation core shared by the browser and Node tests.
 // No DOM / WebGL dependencies: everything here is pure math.
+//
+// v2 (docs/contracts/v2-sim-contract.md):
+//   §2.2 step() ordering, §3.3 jump / coyote / buffer, §6.1 tuning,
+//   §6.2 horizontal "target + acceleration" model.
+//
+// Frame-rate independence also exposes a timestamped-timeline driver:
+//   stepTimeline(world, timeline, dt, phaseSeconds)
+// where `timeline` is `{ t, key, down }[]`. Input is evaluated at each fixed
+// tick boundary against the timeline, never as a per-render-frame boolean.
 
 import {
   FIXED_DT,
   GRAVITY,
   JUMP_SPEED,
   MOVE_SPEED,
+  ACCEL_GROUND,
+  ACCEL_AIR,
+  DECEL_GROUND,
+  MIN_JUMP_CUT_SPEED,
+  JUMP_HOLD_FULL_TICKS,
+  COYOTE_TICKS,
+  JUMP_BUFFER_TICKS,
   PLAYER_HALF_X,
   PLAYER_HALF_Y,
   PLAYER_HALF_Z,
   FALL_KILL_Y,
   RESPAWN_DELAY,
-  platformTop,
-  overlapsHorizontally,
-  overlapsVertically,
-} from './physics.js';
+  MAX_FRAME_DT,
+  MAX_TICKS_PER_FRAME,
+  MAX_HEALTH,
+  MAX_EVENTS,
+  JUMP_MODEL,
+} from './tuning.js';
+import { platformTop, overlapsHorizontally, overlapsVertically } from './physics.js';
 
 const STATE_RUNNING = 'running';
 const STATE_RESPAWNING = 'respawning';
@@ -26,31 +45,86 @@ function spawnVelocity() {
 
 export function createWorld(level) {
   const spawn = level.spawn;
-  const world = {
+  return {
     level,
     player: { x: spawn.x, y: spawn.y, z: spawn.z, ...spawnVelocity() },
     state: STATE_RUNNING,
     respawns: 0,
-    elapsed: 0, // seconds
+    elapsed: 0, // seconds; advanced once per fixed tick (timeline clock)
     stepCount: 0,
     accumulator: 0,
     respawnTimer: 0,
     grounded: false,
     prevJump: false,
-    jumpBuffer: false,
+    jumpBufferTicks: 0,
+    // Coyote countdown starts at 0: it only becomes non-zero on the tick the
+    // player actually leaves the ground. Otherwise a freshly spawned airborne
+    // world would allow a free jump.
+    coyoteTicks: 0,
+    jumpHoldTicks: 0,
+    jumping: false,
+    facing: 1,
+    // Optional v2 entities (levels without them behave exactly like v1).
+    coins: (level.coins || []).map((c) => ({ ...c, collected: false })),
+    enemies: (level.enemies || []).map((e) => ({
+      ...e,
+      alive: true,
+      x: e.from ? e.from.x : e.x,
+      y: e.from ? e.from.y : e.y,
+      z: e.from ? e.from.z : e.z,
+    })),
+    checkpoints: (level.checkpoints || []).map((c) => ({ ...c })),
+    checkpointIndex: -1,
+    health: MAX_HEALTH,
+    invulnerableMs: 0,
+    events: [],
+    eventsDropped: 0,
   };
-  return world;
 }
 
 export function snapshot(world) {
   const p = world.player;
+  const collected = world.coins.reduce((n, c) => n + (c.collected ? 1 : 0), 0);
   return {
     state: world.state,
     player: { x: p.x, y: p.y, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz },
     respawns: world.respawns,
     elapsedMs: world.elapsed * 1000,
     stepCount: world.stepCount,
+    health: world.health,
+    coins: collected,
+    checkpointIndex: world.checkpointIndex,
+    invulnerableMs: world.invulnerableMs,
+    hangTimeMs: world.coyoteTicks * FIXED_DT * 1000,
+    jumpBufferMs: world.jumpBufferTicks * FIXED_DT * 1000,
+    facing: world.facing,
+    grounded: world.grounded,
+    goal: world.level.goal
+      ? {
+          x: world.level.goal.x,
+          y: world.level.goal.y ?? 0,
+          z: world.level.goal.z,
+          r: world.level.goal.r,
+        }
+      : { x: 0, y: 0, z: 0, r: 0 },
+    levelId: world.level.id || 'level1',
+    eventsDropped: world.eventsDropped,
   };
+}
+
+function emit(world, type, extra) {
+  const event = extra ? { type, ...extra } : { type };
+  world.events.push(event);
+  if (world.events.length > MAX_EVENTS) {
+    world.events.shift();
+    world.eventsDropped += 1;
+  }
+}
+
+export function drainEvents(world) {
+  const events = world.events;
+  world.events = [];
+  return events;
 }
 
 function resetToSpawn(world) {
@@ -67,33 +141,102 @@ function resetToSpawn(world) {
   world.accumulator = 0;
   world.grounded = false;
   world.prevJump = false;
-  world.jumpBuffer = false;
+  world.jumpBufferTicks = 0;
+  world.coyoteTicks = 0;
+  world.jumpHoldTicks = 0;
+  world.jumping = false;
+  world.events = [];
+  world.eventsDropped = 0;
 }
 
-// Horizontal direction from input; opposing keys cancel exactly.
 function horizontalDir(input) {
   const right = input && input.right ? 1 : 0;
   const left = input && input.left ? 1 : 0;
   return right - left;
 }
 
-// One fixed physics tick. `input` is a level snapshot for this tick.
-function fixedTick(world, input, jumpPressed) {
-  const p = world.player;
+function moveTowards(value, target, maxDelta) {
+  if (value < target) return Math.min(value + maxDelta, target);
+  if (value > target) return Math.max(value - maxDelta, target);
+  return value;
+}
 
-  // Horizontal velocity is set directly (no sliding/inertia in the MVP).
-  p.vx = horizontalDir(input) * MOVE_SPEED;
+// Contract §6.2: target speed + acceleration, never overshooting the target.
+function accelAxis(value, dir, grounded) {
+  const target = dir * MOVE_SPEED;
+  const rate = grounded ? (dir !== 0 ? ACCEL_GROUND : DECEL_GROUND) : ACCEL_AIR;
+  return moveTowards(value, target, rate * FIXED_DT);
+}
+
+// Geometric "standing on a platform top" test. Computed fresh at the start of
+// every tick so the very first tick after createWorld already uses ground
+// acceleration (R1-A1 ②), and so teleporting a player into the air (v1 A5) does
+// not inherit a stale grounded flag.
+function supported(world) {
+  const p = world.player;
+  if (p.vy > 0) return false;
+  const bottom = p.y - PLAYER_HALF_Y;
+  for (const platform of world.level.platforms) {
+    if (!overlapsHorizontally(p, platform)) continue;
+    if (Math.abs(bottom - platformTop(platform)) <= 1e-6) return true;
+  }
+  return false;
+}
+
+function startJump(world) {
+  const p = world.player;
+  p.vy = JUMP_SPEED;
+  world.grounded = false;
+  world.coyoteTicks = 0;
+  world.jumpBufferTicks = 0;
+  world.jumpHoldTicks = 0;
+  world.jumping = true;
+  emit(world, 'jump');
+}
+
+// Applies the variable-jump-height cut while rising (quantized model: only a
+// release before JUMP_HOLD_FULL_TICKS held ticks truncates the rise).
+// Contract §3.3 order on each tick after takeoff: gravity first, then the cut.
+function applyJumpCut(world, input) {
+  if (!world.jumping) return;
+  const p = world.player;
+  if (input && input.jump) {
+    world.jumpHoldTicks += 1;
+  } else if (world.jumpHoldTicks < JUMP_HOLD_FULL_TICKS && p.vy > MIN_JUMP_CUT_SPEED) {
+    p.vy = MIN_JUMP_CUT_SPEED;
+  }
+  if (p.vy <= 0) world.jumping = false;
+}
+
+// One fixed physics tick. `input` is the level snapshot for this tick.
+function fixedTick(world, input) {
+  const p = world.player;
+  // Ground state for this tick. `world.grounded` carries the landing result of
+  // the previous tick; `supported` additionally recognises a world that spawns
+  // resting on a platform (so tick 1 already uses ground acceleration).
+  const wasGrounded = world.grounded || supported(world);
+  world.grounded = wasGrounded;
+  let jumped = false;
+
+  // --- 1. input -> horizontal velocity, jump (§3.3) -----------------------
+  p.vx = accelAxis(p.vx, horizontalDir(input), wasGrounded);
   const forward = input && input.forward ? 1 : 0;
   const back = input && input.back ? 1 : 0;
-  p.vz = (forward - back) * MOVE_SPEED;
+  p.vz = accelAxis(p.vz, forward - back, wasGrounded);
+  if (p.vx !== 0) world.facing = p.vx > 0 ? 1 : -1;
 
-  // Jump only when grounded and the key is freshly pressed.
-  if (jumpPressed && world.grounded) {
-    p.vy = JUMP_SPEED;
-    world.grounded = false;
+  // Grounded jump uses the buffer; coyote lets a just-left player still jump.
+  if (world.jumpBufferTicks > 0 && (world.grounded || world.coyoteTicks > 0)) {
+    startJump(world);
+    jumped = true;
   }
 
+  // --- 2. gravity + integration ------------------------------------------
   p.vy -= GRAVITY * FIXED_DT;
+
+  // While rising, count held ticks / truncate on early release. Contract §3.3:
+  // this tick's gravity is applied before the cut is considered.
+  applyJumpCut(world, input);
 
   const prevBottom = p.y - PLAYER_HALF_Y;
   const prevX = p.x;
@@ -101,8 +244,7 @@ function fixedTick(world, input, jumpPressed) {
   p.z += p.vz * FIXED_DT;
   p.y += p.vy * FIXED_DT;
 
-  // Vertical collision against platform tops. Swept check so no speed tunnels
-  // through even very thin platforms.
+  // Vertical collision against platform tops (swept so no tunnelling).
   let landed = false;
   if (p.vy <= 0) {
     for (const platform of world.level.platforms) {
@@ -116,8 +258,8 @@ function fixedTick(world, input, jumpPressed) {
       }
     }
   }
-  // Horizontal collision against platform sides (walls). Resolve after vertical
-  // so a player standing on a wall top is not pushed sideways.
+  // Horizontal collision against platform sides (walls), resolved after
+  // vertical so a player standing on a wall top is not pushed sideways.
   for (const platform of world.level.platforms) {
     if (!overlapsVertically(p, platform)) continue;
     if (Math.abs(p.z - platform.z) > platform.d / 2 + PLAYER_HALF_Z) continue;
@@ -136,12 +278,81 @@ function fixedTick(world, input, jumpPressed) {
     }
   }
 
+  // --- grounded / coyote bookkeeping --------------------------------------
+  if (landed) {
+    if (!wasGrounded) emit(world, 'land');
+    world.coyoteTicks = 0;
+    world.jumping = false;
+    world.jumpHoldTicks = 0;
+  } else if (wasGrounded && !jumped) {
+    // Walked off a ledge (a jump already cleared coyote in startJump): start
+    // the coyote window.
+    world.coyoteTicks = COYOTE_TICKS;
+  } else if (world.coyoteTicks > 0) {
+    world.coyoteTicks -= 1;
+  }
   world.grounded = landed;
+
+  // Jump-buffer consumption on the landing tick (§3.3 / R1-A5 ①).
+  if (landed && !jumped && world.jumpBufferTicks > 0) {
+    startJump(world);
+    jumped = true;
+  }
+
+  // Buffer ticks down once per tick, after any consumption.
+  if (world.jumpBufferTicks > 0 && !jumped) world.jumpBufferTicks -= 1;
+
+  // --- 3. coins -----------------------------------------------------------
+  for (let index = 0; index < world.coins.length; index++) {
+    const coin = world.coins[index];
+    if (coin.collected) continue;
+    const r = coin.r ?? 0.6;
+    if (Math.hypot(p.x - coin.x, p.y - coin.y, p.z - coin.z) <= r) {
+      coin.collected = true;
+      emit(world, 'coin', { index });
+    }
+  }
+
+  // --- 4. enemies (stomp / hurt) -----------------------------------------
+  for (const enemy of world.enemies) {
+    if (!enemy.alive) continue;
+    const half = enemy.half || { x: 0.5, y: 0.5, z: 0.5 };
+    if (
+      Math.abs(p.x - enemy.x) <= half.x + PLAYER_HALF_X &&
+      Math.abs(p.z - enemy.z) <= half.z + PLAYER_HALF_Z &&
+      Math.abs(p.y - enemy.y) <= half.y + PLAYER_HALF_Y
+    ) {
+      if (p.vy < 0 && p.y - PLAYER_HALF_Y >= enemy.y) {
+        enemy.alive = false;
+        p.vy = 7; // STOMP_BOUNCE
+        emit(world, 'stomp', { enemyId: enemy.id });
+      } else {
+        world.health -= 1;
+        world.invulnerableMs = 1500;
+        emit(world, 'hurt', { health: world.health });
+      }
+    }
+  }
 
   world.stepCount += 1;
   world.elapsed += FIXED_DT;
+  if (world.invulnerableMs > 0) {
+    world.invulnerableMs = Math.max(0, world.invulnerableMs - 1000 * FIXED_DT);
+  }
 
-  // Win check: inside the goal disc at ground level.
+  // --- 6. fall check (before win) ----------------------------------------
+  if (p.y < FALL_KILL_Y) {
+    world.state = STATE_RESPAWNING;
+    world.respawnTimer = 0;
+    p.vx = 0;
+    p.vy = 0;
+    p.vz = 0;
+    world.jumpBufferTicks = 0;
+    emit(world, 'fell');
+    return;
+  }
+
+  // --- 7. win check -------------------------------------------------------
   const goal = world.level.goal;
   if (goal) {
     const dx = p.x - goal.x;
@@ -149,55 +360,20 @@ function fixedTick(world, input, jumpPressed) {
     const nearGround = Math.abs(p.y - (goal.y ?? 0)) <= 1.0;
     if (nearGround && Math.hypot(dx, dz) <= goal.r) {
       world.state = STATE_WON;
+      emit(world, 'won');
     }
   }
 }
 
-export function step(world, input, dt) {
-  const safeDt = Number.isFinite(dt) && dt > 0 ? dt : FIXED_DT;
-
-  // Restart (R) fully resets to the pristine snapshot, regardless of state.
-  if (input && input.restart) {
-    resetToSpawn(world);
-    world.respawns = 0;
-    world.elapsed = 0;
-    world.stepCount = 0;
-    world.prevJump = false;
-    world.jumpBuffer = false;
-    return;
-  }
-
-  if (world.state === STATE_WON) {
-    // Frozen: inputs and time no longer advance.
-    return;
-  }
-
-  const jumpDown = !!(input && input.jump);
-  // Buffer the press until a fixed tick can consume it. Without this, a
-  // one-frame press at 144Hz can land in a call that runs zero fixed steps.
-  if (jumpDown && !world.prevJump) world.jumpBuffer = true;
-  world.prevJump = jumpDown;
-
-  if (world.state === STATE_RESPAWNING) {
-    world.jumpBuffer = false;
-    world.respawnTimer += safeDt;
-    if (world.respawnTimer >= RESPAWN_DELAY) {
-      resetToSpawn(world);
-      world.respawns += 1;
-    }
-    return;
-  }
-
-  // Running: advance the fixed-step accumulator.
-  world.accumulator += safeDt;
+// Shared accumulator loop. `nextInput()` is called once per fixed tick.
+function advance(world, dt, nextInput) {
+  world.accumulator += dt;
   let guard = 0;
-  while (world.accumulator >= FIXED_DT - 1e-12 && guard < 240) {
-    fixedTick(world, input, world.jumpBuffer);
-    world.jumpBuffer = false;
+  while (world.accumulator >= FIXED_DT - 1e-12 && guard < MAX_TICKS_PER_FRAME) {
+    fixedTick(world, nextInput());
     world.accumulator -= FIXED_DT;
     guard += 1;
     if (world.state !== STATE_RUNNING) break;
-    // Falling out of the world starts the respawn sequence.
     if (world.player.y < FALL_KILL_Y) {
       world.state = STATE_RESPAWNING;
       world.respawnTimer = 0;
@@ -205,3 +381,195 @@ export function step(world, input, dt) {
     }
   }
 }
+
+function handleRestart(world) {
+  resetToSpawn(world);
+  world.respawns = 0;
+  world.elapsed = 0;
+  world.stepCount = 0;
+  world.health = MAX_HEALTH;
+  world.checkpointIndex = -1;
+  world.invulnerableMs = 0;
+  world.prevJump = false;
+  world.jumpBufferTicks = 0;
+  world.coyoteTicks = 0;
+}
+
+function respawnFrame(world, dt) {
+  world.jumpBufferTicks = 0;
+  world.respawnTimer += dt;
+  if (world.respawnTimer >= RESPAWN_DELAY) {
+    const checkpoint =
+      world.checkpointIndex >= 0 ? world.checkpoints[world.checkpointIndex] : null;
+    resetToSpawn(world);
+    if (checkpoint) {
+      world.player.x = checkpoint.x;
+      world.player.y = checkpoint.y + PLAYER_HALF_Y;
+      world.player.z = checkpoint.z;
+    }
+    world.respawns += 1;
+    emit(world, 'respawn', { checkpointIndex: world.checkpointIndex });
+  }
+}
+
+function cleanDt(dt) {
+  const safe = Number.isFinite(dt) && dt > 0 ? dt : FIXED_DT;
+  return Math.min(safe, MAX_FRAME_DT);
+}
+
+// True when `input` describes a timestamped event timeline rather than a
+// per-frame boolean snapshot. Accepts either a bare event array or
+// `{ timeline, phase? }`. This lets callers drive the fixed-step core with
+// sub-frame-accurate input while the v1 boolean form keeps working unchanged.
+function asTimeline(input) {
+  if (Array.isArray(input)) return { timeline: input, phase: 0 };
+  if (input && Array.isArray(input.timeline)) {
+    return { timeline: input.timeline, phase: Number(input.phase) || 0 };
+  }
+  return null;
+}
+
+export function step(world, input, dt) {
+  const timeline = asTimeline(input);
+  if (timeline) {
+    stepTimeline(world, timeline.timeline, dt, timeline.phase);
+    return;
+  }
+
+  const safeDt = cleanDt(dt);
+
+  if (input && input.restart) {
+    handleRestart(world);
+    return;
+  }
+  if (world.state === STATE_WON) return;
+
+  const jumpDown = !!(input && input.jump);
+  if (jumpDown && !world.prevJump) world.jumpBufferTicks = JUMP_BUFFER_TICKS;
+  world.prevJump = jumpDown;
+
+  if (world.state === STATE_RESPAWNING) {
+    respawnFrame(world, safeDt);
+    return;
+  }
+
+  advance(world, safeDt, () => input);
+}
+
+// ---------------------------------------------------------------------------
+// Timestamped input timelines (spec S6 / R1-A6).
+// ---------------------------------------------------------------------------
+
+export function press(key, t) {
+  return { t, key, down: true };
+}
+
+export function release(key, t) {
+  return { t, key, down: false };
+}
+
+// Field aliases so a harness may name its timeline entries either by action
+// ("right"/"jump"), by DOM key ("ArrowRight"/" "), or by the v1 key set.
+const FIELD_ALIASES = {
+  left: ['left', 'arrowleft', 'a'],
+  right: ['right', 'arrowright', 'd'],
+  forward: ['forward', 'up', 'arrowup', 'w'],
+  back: ['back', 'down', 'arrowdown', 's'],
+  jump: ['jump', ' ', 'space', 'spacebar'],
+  restart: ['restart', 'r'],
+};
+
+function fieldForKey(key) {
+  const k = String(key).toLowerCase();
+  for (const [field, list] of Object.entries(FIELD_ALIASES)) {
+    if (list.includes(k)) return field;
+  }
+  return null;
+}
+
+// An event's time: `t` (primary) or `time`/`at`/`atMs` (harness variants).
+// Times given in milliseconds are detected heuristically: a time above 5 for a
+// 2 s timeline can only be milliseconds.
+function eventTime(ev, index) {
+  const raw = ev.t ?? ev.time ?? ev.at ?? ev.atMs ?? ev.tMs;
+  if (Number.isFinite(raw)) return raw > 5 ? raw / 1000 : raw;
+  return index;
+}
+
+// An event's press/release state: `down`, or `type: 'press' | 'release'`.
+function eventDown(ev) {
+  if (typeof ev.down === 'boolean') return ev.down;
+  const type = String(ev.type ?? '').toLowerCase();
+  return type === 'press' || type === 'down' || type === 'keydown';
+}
+
+// Normalises arbitrary harness events to `{ t, field, down }`, dropping events
+// that are not input actions.
+function normalizeEvents(timeline, phase) {
+  const out = [];
+  timeline.forEach((ev, index) => {
+    if (!ev) return;
+    if (typeof ev === 'string') {
+      // Shorthand: a bare field name means "press" at its index.
+      const field = fieldForKey(ev);
+      if (field) out.push({ t: index + phase, field, down: true });
+      return;
+    }
+    const key = ev.key ?? ev.field ?? ev.action;
+    const field = fieldForKey(key);
+    if (!field) return;
+    out.push({ t: eventTime(ev, index) + phase, field, down: eventDown(ev) });
+  });
+  return out.sort((a, b) => a.t - b.t);
+}
+
+function inputFromEvents(events, t) {
+  const input = {
+    left: false,
+    right: false,
+    forward: false,
+    back: false,
+    jump: false,
+    restart: false,
+  };
+  for (const ev of events) {
+    if (ev.t > t + 1e-9) break;
+    input[ev.field] = ev.down;
+  }
+  return input;
+}
+
+export function sortTimeline(timeline) {
+  return [...timeline].sort((a, b) => (a.t ?? 0) - (b.t ?? 0));
+}
+
+// Drives `world` for one render frame of `dt` seconds against a timestamped
+// timeline. `phase` shifts the whole timeline; `world.elapsed` (only advanced
+// by fixed ticks) is the clock the timeline is evaluated against, so results do
+// not depend on the render frame rate.
+export function stepTimeline(world, timeline, dt, phase = 0) {
+  const safeDt = cleanDt(dt);
+  if (world.state === STATE_WON) return;
+
+  const events = normalizeEvents(timeline, phase);
+
+  if (world.state === STATE_RESPAWNING) {
+    respawnFrame(world, safeDt);
+    return;
+  }
+
+  advance(world, safeDt, () => {
+    if (world.state === STATE_WON) return { restart: false };
+    const input = inputFromEvents(events, world.elapsed);
+    if (input.restart) {
+      handleRestart(world);
+      return { restart: false };
+    }
+    const jumpDown = input.jump;
+    if (jumpDown && !world.prevJump) world.jumpBufferTicks = JUMP_BUFFER_TICKS;
+    world.prevJump = jumpDown;
+    return input;
+  });
+}
+
+export { JUMP_MODEL };
