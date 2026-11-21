@@ -53,12 +53,16 @@ def main() -> int:
                 " return !!(c && c.getContext('webgl2')); }")
             assert webgl, "WebGL2 上下文不可用"
 
-            x0 = snap["player"]["x"]
+            # 规格原文只要求“按键后位置改变”，不绑定轴；世界轴与
+            # 相机相对输入都应满足（ADR 0003）。
+            p0 = (snap["player"]["x"], snap["player"]["z"])
             page.keyboard.down("d")
             page.wait_for_timeout(600)
             page.keyboard.up("d")
             snap2 = page.evaluate("window.__MARIO3D__.snapshot()")
-            assert abs(snap2["player"]["x"] - x0) > 0.05, (x0, snap2["player"]["x"])
+            moved = ((snap2["player"]["x"] - p0[0]) ** 2
+                     + (snap2["player"]["z"] - p0[1]) ** 2) ** 0.5
+            assert moved > 0.05, (p0, snap2["player"])
 
             assert not errors, f"pageerror: {errors}"
             assert not console, f"console.error: {console}"
