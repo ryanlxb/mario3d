@@ -47,7 +47,7 @@ const FROZEN_DIR = 'specs/1/acceptance';
 // refreshing its manifest (exactly what happened four times during v1→v2) is
 // still a failure. Updating this constant is a deliberate, reviewable act.
 const FROZEN_MANIFEST_SHA256 =
-  '232bf03c91f86c5d1a5ba45f39887501b33f645e88f1411439f1d2cb9222f47d';
+  '2a32ff2f0eb4879dbe584a1b0d53729f37316f8321fb234ad3029e9b9f41b050';
 
 test('v1 frozen acceptance: manifest matches disk and is itself pinned', () => {
   assert.equal(

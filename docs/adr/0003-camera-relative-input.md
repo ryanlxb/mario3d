@@ -2,6 +2,7 @@
 
 - 状态：accepted
 - 日期：2026-11-21
+- 被取代：无
 - 卡片：A1（架构，#35）；实现 D1（#36）；验证 V1（#37）
 - Epic：`specs/34/cards.json`（A1=35、D1=36、V1=37）
 - supersedes：无。**增补** `docs/contracts/v2-sim-contract.md` §3.1 的可选字段
