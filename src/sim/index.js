@@ -194,6 +194,32 @@ function horizontalDir(input) {
   return right - left;
 }
 
+// Horizontal input as a direction pair. v3 (docs/contracts/v3-camera-relative-
+// input.md §3) adds an optional world-vector path: when both `moveX` and
+// `moveZ` are finite the vector wins and the booleans are ignored. Otherwise
+// the v2 boolean path is reproduced bit-for-bit.
+function horizontalAxes(input) {
+  const hasVector =
+    input &&
+    Number.isFinite(input.moveX) &&
+    Number.isFinite(input.moveZ);
+  if (hasVector) {
+    let x = input.moveX;
+    let z = input.moveZ;
+    const length = Math.hypot(x, z);
+    // Hard guarantee that the target speed never exceeds MOVE_SPEED
+    // (contract §3 rule 4; the adapter already normalises).
+    if (length > 1) {
+      x /= length;
+      z /= length;
+    }
+    return { x, z };
+  }
+  const forward = input && input.forward ? 1 : 0;
+  const back = input && input.back ? 1 : 0;
+  return { x: horizontalDir(input), z: forward - back };
+}
+
 function moveTowards(value, target, maxDelta) {
   if (value < target) return Math.min(value + maxDelta, target);
   if (value > target) return Math.max(value - maxDelta, target);
@@ -258,10 +284,9 @@ function fixedTick(world, input) {
   let jumped = false;
 
   // --- 1. input -> horizontal velocity, jump (§3.3) -----------------------
-  p.vx = accelAxis(p.vx, horizontalDir(input), wasGrounded);
-  const forward = input && input.forward ? 1 : 0;
-  const back = input && input.back ? 1 : 0;
-  p.vz = accelAxis(p.vz, forward - back, wasGrounded);
+  const axes = horizontalAxes(input);
+  p.vx = accelAxis(p.vx, axes.x, wasGrounded);
+  p.vz = accelAxis(p.vz, axes.z, wasGrounded);
   if (p.vx !== 0) world.facing = p.vx > 0 ? 1 : -1;
 
   // Grounded jump uses the buffer; coyote lets a just-left player still jump.

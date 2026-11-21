@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { createWorld, step, snapshot, drainEvents } from './sim/index.js';
 import { createInputLatch } from './input/keys.js';
+import { createInputFrame } from './input/relative.js';
 import { createWorldView } from './render/scene.js';
 import { createFollowCamera } from './render/camera.js';
 import { applyViewport, projectionAspect } from './render/projection.js';
@@ -25,7 +26,16 @@ const LEVEL_URL = './assets/levels/level1.json';
 // render graph. Keep the two in sync.
 const MAX_FRAME_DT = 0.1;
 
+// How raw WASD is turned into world movement (ADR 0003). 'camera-relative' is
+// the shipping default; 'world-axis' restores the v2 semantics bit-for-bit
+// without touching the contract (ADR §6 rollback). One constant, not scattered
+// booleans.
+const INPUT_MODE = 'camera-relative';
+
 const latch = createInputLatch();
+// Pure-math adapter: screen axes -> world unit vector with a frozen reference
+// yaw while a key combination is held (v3 contract §4–§5).
+const inputFrame = createInputFrame();
 const audio = createAudio();
 
 // UI state that is NOT derived from the simulation: has the player made a first
@@ -58,6 +68,9 @@ function onKeyUp(event) {
 
 function onBlur() {
   latch.clear();
+  // A lost-focus release must not leave a latched world direction behind: the
+  // next press re-samples the reference yaw (v3 contract §5 reset).
+  inputFrame.reset();
 }
 
 async function loadLevel() {
@@ -189,14 +202,30 @@ async function boot() {
   }
 
   let last = performance.now();
+  // Restart / respawn boundary tracking for inputFrame.reset() (v3 §7): a run
+  // that jumps back to spawn must not keep a latched world direction.
+  let prevStepCount = 0;
+  let prevState = 'running';
+
   function frame(now) {
     const dt = Math.min((now - last) / 1000, MAX_FRAME_DT);
     last = now;
 
     // One consume per rendered frame: held keys + any sub-frame press edge.
-    step(world, latch.consume(), dt);
+    const raw = latch.consume();
+    // The reference yaw is the *previous* rendered frame's camera yaw, so the
+    // transform happens before step() and cannot feed back into it (§7).
+    const input = INPUT_MODE === 'camera-relative'
+      ? inputFrame.update(raw, follow.state().yaw, { jump: raw.jump, restart: raw.restart })
+      : raw;
+    step(world, input, dt);
 
     const snap = snapshot(world);
+    if (snap.stepCount < prevStepCount || (prevState === 'respawning' && snap.state === 'running')) {
+      inputFrame.reset();
+    }
+    prevStepCount = snap.stepCount;
+    prevState = snap.state;
     // Drain exactly once per frame: the render layer consumes the queue, and
     // nothing else may (contract §2.4).
     const events = drainEvents(world);

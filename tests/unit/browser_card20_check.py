@@ -2,7 +2,8 @@
 """Card #20 browser evidence: UI flow + audio, served once, one Chromium.
 
   UI-01  load -> phase title, overlay visible, simulation already running
-  UI-02  keydown 'd' closes the title and moves the player within <= 2 rAF
+  UI-02  keydown 'w' closes the title and moves the player within <= 2 rAF
+         ('w' is screen-forward = world +x at the π/2 boot yaw; ADR 0003)
   UI-03  reaching the goal -> phase won, overlay visible, elapsed frozen
   UI-04  R after a win -> running / playing / elapsed reset / R never returns
          to the title layer
@@ -202,7 +203,7 @@ def check_flow(browser, base) -> dict:
     frames = page.evaluate(
         """() => new Promise((resolve) => {
             const x0 = window.__MARIO3D__.snapshot().player.x;
-            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }));
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w' }));
             let n = 0;
             function tick() {
                 n += 1;
@@ -231,7 +232,7 @@ def check_flow(browser, base) -> dict:
     assert_hud_matches()
 
     # Keep walking right (no enemy on this level) into the coin and the goal.
-    page.keyboard.down("d")
+    page.keyboard.down("w")
     page.wait_for_function(
         "window.__MARIO3D__.snapshot().coins >= 1", timeout=10000)
     assert_hud_matches()
@@ -250,7 +251,7 @@ def check_flow(browser, base) -> dict:
     assert_hud_matches()
 
     # UI-04: R restarts into playing, NOT back to the title layer.
-    page.keyboard.up("d")
+    page.keyboard.up("w")
     page.keyboard.press("r")
     page.wait_for_function(
         "window.__MARIO3D__.snapshot().state === 'running'", timeout=5000)
@@ -265,9 +266,9 @@ def check_flow(browser, base) -> dict:
     # A15: after the overlay is hidden, input still reaches the simulation.
     page.wait_for_timeout(150)
     start = page.evaluate("window.__MARIO3D__.snapshot().player.x")
-    page.keyboard.down("d")
+    page.keyboard.down("w")
     page.wait_for_timeout(200)
-    page.keyboard.up("d")
+    page.keyboard.up("w")
     assert page.evaluate("window.__MARIO3D__.snapshot().player.x") != start
 
     assert not errors, f"pageerror / console.error: {errors}"
@@ -313,12 +314,12 @@ def check_audio(browser, base) -> dict:
     assert audio_state(page)["unlocked"] is False, audio_state(page)
     assert starts(page) == 0, starts(page)
 
-    page.keyboard.down("d")
+    page.keyboard.down("w")
     page.wait_for_timeout(150)
     state = audio_state(page)
     assert state["available"] is True, state
     assert state["unlocked"] is True, state
-    page.keyboard.up("d")
+    page.keyboard.up("w")
 
     # AUD-01: jump starts a source.
     before = starts(page)
@@ -331,12 +332,12 @@ def check_audio(browser, base) -> dict:
 
     # AUD-01: coin, then won (walk right into the coin and then the goal). The
     # enemy at x=4 is between them but the first pass only needs coin + won.
-    page.keyboard.down("d")
+    page.keyboard.down("w")
     page.wait_for_function(
         "window.__MARIO3D__.snapshot().coins >= 1", timeout=10000)
     page.wait_for_function(
         "window.__MARIO3D__.snapshot().state === 'won'", timeout=20000)
-    page.keyboard.up("d")
+    page.keyboard.up("w")
     page.wait_for_timeout(200)
     after_win = starts(page)
     assert after_win >= after_jump + 2, ("coin+won", after_jump, after_win)
@@ -344,7 +345,7 @@ def check_audio(browser, base) -> dict:
     # A8: nothing fires while the sim is frozen.
     frozen = starts(page)
     page.keyboard.press(" ")
-    page.keyboard.press("d")
+    page.keyboard.press("w")
     page.wait_for_timeout(200)
     assert starts(page) == frozen, ("frozen", frozen, starts(page))
 
@@ -354,10 +355,10 @@ def check_audio(browser, base) -> dict:
         "window.__MARIO3D__.snapshot().state === 'running'", timeout=5000)
     page.wait_for_timeout(100)
     before_hurt = starts(page)
-    page.keyboard.down("d")
+    page.keyboard.down("w")
     page.wait_for_function(
         "window.__MARIO3D__.snapshot().health < 3", timeout=10000)
-    page.keyboard.up("d")
+    page.keyboard.up("w")
     page.wait_for_timeout(200)
     assert starts(page) > before_hurt, ("hurt", before_hurt, starts(page))
 
@@ -366,9 +367,9 @@ def check_audio(browser, base) -> dict:
     assert audio_state(page)["muted"] is True
     muted_at = starts(page)
     page.keyboard.press(" ")
-    page.keyboard.down("d")
+    page.keyboard.down("w")
     page.wait_for_timeout(200)
-    page.keyboard.up("d")
+    page.keyboard.up("w")
     assert starts(page) == muted_at, ("muted", muted_at, starts(page))
 
     page.wait_for_timeout(150)
@@ -412,9 +413,9 @@ def check_unavailable(browser, base) -> dict:
 
     # A11: the game keeps running and input still drives the player.
     s0 = page.evaluate("window.__MARIO3D__.snapshot()")
-    page.keyboard.down("d")
+    page.keyboard.down("w")
     page.wait_for_timeout(400)
-    page.keyboard.up("d")
+    page.keyboard.up("w")
     s1 = page.evaluate("window.__MARIO3D__.snapshot()")
     assert s1["stepCount"] > s0["stepCount"]
     assert s1["player"]["x"] != s0["player"]["x"]
@@ -423,7 +424,7 @@ def check_unavailable(browser, base) -> dict:
     page.keyboard.press("m")
     assert audio_state(page)["muted"] is True
     page.keyboard.press("m")
-    page.keyboard.press("d")
+    page.keyboard.press("w")
     assert page.evaluate("window.__MARIO3D__.view().ui.phase") == "playing"
     assert not errors, f"pageerror / console.error: {errors}"
     page.close()
