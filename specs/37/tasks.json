@@ -1,0 +1,23 @@
+{
+  "parent": "",
+  "contracts": [],
+  "tasks": [
+    {
+      "id": "37",
+      "title": "实现相机相对输入并加回归",
+      "files": [
+        "index.html",
+        "styles.css",
+        "src/",
+        "tests/",
+        "assets/"
+      ],
+      "acceptance": [
+        "acceptance/criteria.md"
+      ],
+      "deps": [],
+      "complexity": "normal",
+      "summary": "实现相机相对输入并加回归：按卡上 5 条判据实现"
+    }
+  ]
+}

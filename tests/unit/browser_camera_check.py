@@ -53,7 +53,13 @@ def assert_view_shape(view):
 
 
 def run_follow(page):
-    """Criterion 3: camera position tracks the player in the browser."""
+    """Criterion 3: camera position tracks the player in the browser.
+
+    Camera-relative input (ADR 0003) is the shipping default and the boot yaw
+    is π/2 (facing +x), so `W` is screen-forward = world +x. Driving with `W`
+    keeps the original intent (camera follows a +x run and comes to rest behind
+    the player) without hardcoding the old "D = world +x" mapping.
+    """
     wait_ready(page)
     v0 = read_view(page)
     assert_view_shape(v0)
@@ -63,14 +69,15 @@ def run_follow(page):
     settled = read_view(page)["camera"]
     assert abs(settled["distance"] - 6.9) <= 0.3, settled
 
-    page.keyboard.down("d")  # world +x
+    page.keyboard.down("w")  # screen-forward at boot yaw = world +x
     page.wait_for_timeout(700)
-    page.keyboard.up("d")
+    page.keyboard.up("w")
     page.wait_for_timeout(300)
     v1 = read_view(page)
     p1 = page.evaluate("window.__MARIO3D__.snapshot().player")
 
     assert p1["x"] - p0["x"] > 1.0, (p0, p1)
+    assert abs(p1["z"] - p0["z"]) < 0.1, ("drifted off the screen-forward line", p0, p1)
     # Camera must have moved with the player (criterion 3).
     assert v1["camera"]["x"] - v0["camera"]["x"] > 1.0, (v0["camera"], v1["camera"])
     # The eye stays behind on x and above the player.
