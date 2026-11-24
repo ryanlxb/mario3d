@@ -1,168 +1,142 @@
-// #39 玩家角色视觉升级：去方块化的原创低模。
+// Card #39: the player character must be a rounded, Mario-inspired original
+// model — not the six-box figurine that shipped in v2.
 //
-// These tests encode the visual/structural requirements that the old 6-box
-// figurine failed. They are intentionally geometry-based (not screenshots) so
-// they run in `make verify` with no browser:
-//   1. the model is richer than six boxes (>= 600 triangles, <= 3000);
-//   2. the head is actually rounded (>= 80 triangles, > 12 normal directions);
-//   3. the frozen size contract still holds (1.60 m, feet at y=0, <= 0.95 m wide);
-//   4. the anchor band covers >= 40% of the silhouette height (art-direction §6.3);
-//   5. heading cues survive: eyes on +Z, backpack on -Z.
+// These assertions are structural (GLB JSON only), so they run in Node without
+// a browser while still pinning the parts a reviewer can see in-game:
+//   - far more geometry than a box stack (triangle count);
+//   - a real palette (>= 6 materials), not the three-box palette;
+//   - named face/cap/overall/shoe parts, mirrored left/right;
+//   - the frozen size contract (feet at y=0, height ~1.60 m, width <= 0.90 m);
+//   - +Z facing (cap brim is on the +Z side, matching CHARACTER_FORWARD).
+//
+// No Nintendo asset is involved: the GLB is generated in-repo by
+// tests/tools/generate-character.mjs and says so in glTF.extras.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const MODEL = path.join(ROOT, 'assets/models/scout.glb');
 
-const PALETTE = {
-  primary: [0xd2, 0x4a, 0x33],
-  anchor: [0x2e, 0x4a, 0x6b],
-  accent: [0xf5, 0xe6, 0xc8],
-};
-
-function readGlb() {
-  const buf = readFileSync(MODEL);
+function readGlbJson(file) {
+  const buf = readFileSync(file);
   assert.equal(buf.readUInt32LE(0), 0x46546c67, 'GLB magic');
-  const jsonLength = buf.readUInt32LE(12);
+  assert.equal(buf.readUInt32LE(4), 2, 'GLB version 2');
+  const chunkLength = buf.readUInt32LE(12);
   assert.equal(buf.readUInt32LE(16), 0x4e4f534a, 'first chunk is JSON');
-  const json = JSON.parse(buf.subarray(20, 20 + jsonLength).toString('utf8'));
-
-  const binHeader = 20 + jsonLength;
-  const binLength = buf.readUInt32LE(binHeader);
-  assert.equal(buf.readUInt32LE(binHeader + 4), 0x004e4942, 'second chunk is BIN');
-  const bin = buf.subarray(binHeader + 8, binHeader + 8 + binLength);
-  return { json, bin };
+  return JSON.parse(buf.subarray(20, 20 + chunkLength).toString('utf8'));
 }
 
-function accessorFloats(json, bin, index) {
-  const accessor = json.accessors[index];
-  assert.equal(accessor.componentType, 5126, `accessor ${index} is FLOAT`);
-  const components = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[accessor.type];
-  assert.ok(components, `accessor ${index} type ${accessor.type}`);
-  const view = json.bufferViews[accessor.bufferView];
-  const start = (view.byteOffset || 0) + (accessor.byteOffset || 0);
-  const values = [];
-  for (let i = 0; i < accessor.count * components; i += 1) {
-    values.push(bin.readFloatLE(start + i * 4));
-  }
-  return values;
-}
-
-// Rest-pose world bounds. The generator authors no rest rotations, so
-// translation + positive scale is enough to place every primitive.
-function collectPrimitives(json) {
-  const out = [];
-  const visit = (index, parentT, parentS) => {
-    const node = json.nodes[index];
-    const t = [0, 1, 2].map((i) => parentT[i] + parentS[i] * (node.translation?.[i] ?? 0));
-    const s = [0, 1, 2].map((i) => parentS[i] * (node.scale?.[i] ?? 1));
-    assert.ok(s.every((v) => v > 0), `${node.name}: positive scale`);
-
-    if (node.mesh !== undefined) {
-      for (const prim of json.meshes[node.mesh].primitives) {
-        const position = json.accessors[prim.attributes.POSITION];
-        const indices = json.accessors[prim.indices];
-        out.push({
-          nodeName: node.name,
-          materialIndex: prim.material,
-          normalAccessor: prim.attributes.NORMAL,
-          triangles: indices.count / 3,
-          min: position.min.map((v, i) => t[i] + s[i] * v),
-          max: position.max.map((v, i) => t[i] + s[i] * v),
-        });
-      }
+function triangleCount(glb) {
+  // Count node instances: shared meshes are rendered once per mesh node.
+  let triangles = 0;
+  for (const node of glb.nodes || []) {
+    if (node.mesh === undefined) continue;
+    for (const prim of glb.meshes[node.mesh].primitives || []) {
+      triangles += glb.accessors[prim.indices].count / 3;
     }
-    for (const child of node.children || []) visit(child, t, s);
-  };
-  for (const root of json.scenes[json.scene ?? 0].nodes) visit(root, [0, 0, 0], [1, 1, 1]);
-  return out;
+  }
+  return triangles;
 }
 
-function bounds(prims) {
+// Rest-pose world AABB. The generator writes translation + (positive) scale
+// only; animation channels are not part of the rest pose, so a pure
+// translate/scale walk is exact for this asset.
+function worldBounds(glb) {
+  const nodes = glb.nodes || [];
+  const meshes = glb.meshes || [];
+  const scene = (glb.scenes || [])[glb.scene ?? 0] || { nodes: [] };
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
-  for (const prim of prims) {
-    for (let i = 0; i < 3; i += 1) {
-      min[i] = Math.min(min[i], prim.min[i]);
-      max[i] = Math.max(max[i], prim.max[i]);
+
+  function visit(index, parentT, parentS) {
+    const node = nodes[index];
+    const t = node.translation || [0, 0, 0];
+    const s = node.scale || [1, 1, 1];
+    const worldT = [0, 1, 2].map((i) => parentT[i] + parentS[i] * t[i]);
+    const worldS = [0, 1, 2].map((i) => parentS[i] * s[i]);
+
+    if (node.mesh !== undefined) {
+      for (const prim of meshes[node.mesh].primitives) {
+        const accessor = glb.accessors[prim.attributes.POSITION];
+        for (const x of [accessor.min[0], accessor.max[0]]) {
+          for (const y of [accessor.min[1], accessor.max[1]]) {
+            for (const z of [accessor.min[2], accessor.max[2]]) {
+              const px = worldT[0] + worldS[0] * x;
+              const py = worldT[1] + worldS[1] * y;
+              const pz = worldT[2] + worldS[2] * z;
+              min[0] = Math.min(min[0], px); max[0] = Math.max(max[0], px);
+              min[1] = Math.min(min[1], py); max[1] = Math.max(max[1], py);
+              min[2] = Math.min(min[2], pz); max[2] = Math.max(max[2], pz);
+            }
+          }
+        }
+      }
     }
+    for (const child of node.children || []) visit(child, worldT, worldS);
   }
-  return { min, max, size: max.map((v, i) => v - min[i]) };
+
+  for (const root of scene.nodes || []) visit(root, [0, 0, 0], [1, 1, 1]);
+  return { min, max };
 }
 
-function colorMatches(factor, rgb) {
-  if (!Array.isArray(factor) || factor.length < 3) return false;
-  return factor.slice(0, 3).every((c, i) => Math.abs(c * 255 - rgb[i]) < 1);
+function nodeNames(glb) {
+  return new Map((glb.nodes || []).map((node) => [node.name, node]));
 }
 
-test('#39 the player is no longer six boxes: rounded low-poly model', () => {
-  const { json } = readGlb();
-  const prims = collectPrimitives(json);
-  const triangles = prims.reduce((sum, prim) => sum + prim.triangles, 0);
-  assert.ok(triangles >= 600, `triangles ${triangles} >= 600 (old box figurine was 36)`);
-  assert.ok(triangles <= 3000, `triangles ${triangles} <= 3000 (art-direction §9)`);
-});
+test('card #39: character is an articulated Mario-inspired original, not a box stack', () => {
+  const glb = readGlbJson(MODEL);
+  const nodes = nodeNames(glb);
 
-test('#39 the head is round, not a box', () => {
-  const { json, bin } = readGlb();
-  const head = collectPrimitives(json).filter((prim) => prim.nodeName === 'Head');
-  assert.ok(head.length > 0, 'a Head node exists');
-  const triangles = head.reduce((sum, prim) => sum + prim.triangles, 0);
-  assert.ok(triangles >= 80, `head triangles ${triangles} >= 80`);
-
-  const normals = new Set();
-  for (const prim of head) {
-    const values = accessorFloats(json, bin, prim.normalAccessor);
-    for (let i = 0; i < values.length; i += 3) {
-      normals.add(values.slice(i, i + 3).map((v) => v.toFixed(3)).join(','));
-    }
+  const required = [
+    'Head', 'Nose', 'MustacheL', 'MustacheR',
+    'Cap', 'Brim',
+    'EyeL', 'EyeR', 'PupilL', 'PupilR',
+    'Overalls', 'OverallsBib', 'ButtonL', 'ButtonR',
+    'ArmL', 'ArmR', 'GloveL', 'GloveR',
+    'LegL', 'LegR', 'ShoeL', 'ShoeR',
+  ];
+  for (const name of required) {
+    assert.ok(nodes.has(name), `model is missing part "${name}"`);
   }
-  assert.ok(normals.size > 12, `head has ${normals.size} normal directions (> 12 means curved)`);
+
+  const triangles = triangleCount(glb);
+  assert.ok(triangles >= 800, `expected a rounded model, got only ${triangles} triangles`);
+  assert.ok(triangles <= 3000, `${triangles} triangles exceeds the 3000 budget`);
+
+  const materials = (glb.materials || []).length;
+  assert.ok(materials >= 6, `expected a >= 6 colour palette, got ${materials} materials`);
+  assert.ok(materials <= 6, `materials must stay within the §9 budget of 6, got ${materials}`);
+
+  // Provenance: generated original geometry, not a Nintendo asset.
+  assert.match(String(glb.extras?.style || ''), /mario-inspired-original/,
+    'glTF.extras.style must record the original Mario-inspired provenance');
+  assert.equal(glb.extras?.nintendoAssets, false,
+    'glTF.extras.nintendoAssets must be false (no Nintendo asset copied)');
 });
 
-test('#39 the frozen size contract still holds', () => {
-  const { json } = readGlb();
-  const box = bounds(collectPrimitives(json));
-  assert.ok(box.size[1] >= 1.55 && box.size[1] <= 1.65, `height ${box.size[1].toFixed(3)} in [1.55, 1.65]`);
-  assert.ok(box.size[0] <= 0.95, `width ${box.size[0].toFixed(3)} <= 0.95`);
-  assert.ok(box.size[2] <= 0.95, `depth ${box.size[2].toFixed(3)} <= 0.95`);
-  assert.ok(box.min[1] >= -0.01 && box.min[1] <= 0.03, `feet at y=0 (min y ${box.min[1].toFixed(3)})`);
+test('card #39: character keeps the frozen size contract (feet y=0, 1.60 m, +Z facing)', () => {
+  const glb = readGlbJson(MODEL);
+  const { min, max } = worldBounds(glb);
+
+  assert.ok(Math.abs(min[1]) <= 0.03, `feet must sit at y=0, min.y=${min[1].toFixed(3)}`);
+  const height = max[1] - min[1];
+  assert.ok(height >= 1.55 && height <= 1.65, `visual height ${height.toFixed(3)} m outside 1.60±0.05`);
+
+  const width = max[0] - min[0];
+  assert.ok(width <= 0.90, `visual width ${width.toFixed(3)} m exceeds 0.90 m`);
+
+  const brim = nodeNames(glb).get('Brim');
+  assert.ok(brim.translation[2] > 0.15, 'cap brim must sit on the +Z side (character faces +Z)');
 });
 
-test('#39 the anchor band covers >= 40% of the silhouette (art-direction §6.3)', () => {
-  const { json } = readGlb();
-  const prims = collectPrimitives(json);
-  const anchor = json.materials.findIndex((m) =>
-    colorMatches(m.pbrMetallicRoughness?.baseColorFactor, PALETTE.anchor));
-  assert.ok(anchor >= 0, 'anchor material exists');
-
-  const height = bounds(prims).size[1];
-  const anchorPrims = prims.filter((prim) => prim.materialIndex === anchor);
-  assert.ok(anchorPrims.length > 0, 'anchor material is used');
-
-  // The rule is about the *band* at the bottom of the silhouette. Small dark
-  // details higher up (eyes) may reuse the anchor colour; they must not be
-  // allowed to satisfy the 40% rule on their own.
-  const lowerAnchor = anchorPrims.filter((prim) => prim.min[1] < 0.5 * height);
-  assert.ok(lowerAnchor.length > 0, 'anchor colour forms a lower-body band');
-  const anchorTop = Math.max(...lowerAnchor.map((prim) => prim.max[1]));
-  assert.ok(anchorTop / height >= 0.40,
-    `anchor band top ${(anchorTop / height * 100).toFixed(1)}% of height >= 40%`);
-});
-
-test('#39 heading cues survive: eyes on +Z, backpack on -Z', () => {
-  const { json } = readGlb();
-  const prims = collectPrimitives(json);
-  assert.ok(
-    prims.some((prim) => /eye/i.test(prim.nodeName || '') && prim.max[2] > 0.05),
-    'eyes sit on the +Z face',
-  );
-  assert.ok(
-    prims.some((prim) => /pack/i.test(prim.nodeName || '') && prim.max[2] < -0.05),
-    'backpack sits on -Z (behind)',
-  );
+test('card #39: model file stays self-contained and within the single-GLB budget', () => {
+  const size = statSync(MODEL).size;
+  assert.ok(size <= 2.5 * 1024 * 1024, `GLB ${size} bytes <= 2.5 MiB`);
+  const glb = readGlbJson(MODEL);
+  for (const buffer of glb.buffers || []) assert.equal(buffer.uri, undefined);
+  for (const image of glb.images || []) assert.equal(image.uri, undefined);
 });

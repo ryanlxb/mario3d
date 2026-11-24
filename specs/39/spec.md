@@ -1,54 +1,85 @@
-# #39 玩家角色视觉升级：去方块化的原创低模
+# 39 马里奥风 3D 角色模型适配
 
-- 来源：GitHub issue #39「马里奥的 3D 模型适配」（2026-11-24）
-- 状态：accepted（已完成实现与验证）
-- 范围：**仅玩家角色**。敌人、金币、平台与关卡美术不动。
+- 状态：draft
+- 规格版本：1
+- 负责人：产品负责人（issue #39）
+- 上游：`https://github.com/ryanlxb/mario3d/issues/39`
 
-## 1. 目标
+## 问题
 
-把玩家角色从「6 个盒子拼成的方块人」升级为圆润的风格化低模吉祥物，
-让第三人称视角下不再读作方块。
+- 玩家角色 `assets/models/scout.glb` 由 6 个方块拼成，屏幕上的观感就是「方格子」；issue #39 明确要求换成马里奥的 3D 模型。
+- `docs/design/art-direction.md` §6.3 / §8.4 原本把「红帽 + 大胡子 + 背带裤」这类可辨识的马里奥近似列为发布阻断。产品负责人在本卡明确授权覆盖该禁令；仍然禁止使用任天堂的模型、贴图、音频等原始资产（§8.4 前半条继续有效）。
 
-## 2. 非目标
+## 目标
 
-- 不引入任天堂资产、角色造型或可辨识近似（`docs/design/art-direction.md` §8.4）。
-- 不改碰撞体、模拟、相机、关卡、敌人、金币、音效。
-- 不改渲染管线（ADR 0001 / D3 冻结）。
+- 用**程序化原创几何体**（球体 / 半球 / 盒体）重建玩家角色，具备马里奥风可辨识元素：红帽 + 帽檐、大圆鼻、胡子、红上衣、蓝背带裤、白手套、棕鞋、黄纽扣。
+- 保持 v2 契约不回归：
+  - 脚底 y=0，视觉身高 1.60 ± 0.05 m，水平外接 ≤ 0.90 m，前向 +Z；
+  - 四个 canonical clip：`idle` / `run` / `jump` / `fall`，仍由快照推导；
+  - GLB 自包含、无外部 URI、无贴图、≤ 2.5 MiB、三角面 ≤ 3000、材质 ≤ 6；
+  - 加载失败仍回退占位体、只发一次 `console.warn`、不 `console.error`；
+  - 页面零外部请求（沿用 A14）。
+- 保留节点动画（不做骨骼/蒙皮），跑/跳/落的姿态与新模型匹配。
 
-## 3. 规格冲突与裁决（RFC）
+## 非目标
 
-issue 原文要求「马里奥的 3D 模型」，与 `art-direction.md` §6.3 / §8.4 的
-「NEVER 制作与马里奥等角色可辨识近似的资产；红帽 + 大胡子 + 圆鼻子 +
-双排扣工装裤是明确禁区」直接冲突，且使用任天堂模型属于 IP 侵权。
+- 不修改关卡平台、敌人、金币、终点、HUD、音效的外观。
+- 不引入外部模型/贴图/第三方依赖，不新增网络请求。
+- 不复制任天堂原始资产，不复刻任天堂角色造型的精确比例/贴图。
+- 不做面部表情、手指、布料、骨骼 IK。
 
-裁决（用户确认，2026-11-24）：**采用原创圆角低模**，保留平台跳跃吉祥物的
-视觉机制（大头、短腿、高对比剪影、背包朝向线索），但**不使用**任天堂的
-角色造型、配色组合或名称。`§8.4` 禁令不变。
+## 场景
 
-## 4. 验收判据
+### S1 正常路径：玩家看到圆形角色
 
-| # | 判据 | 自动化证据 |
+- Given 页面通过本地静态服务器打开，玩家角色 GLB 加载成功
+- When 角色待机、跑动、起跳、下落
+- Then 屏幕上是一个圆润的马里奥风角色（红帽、胡子、背带裤、白手套），四个动画状态正常切换，无控制台错误
+
+### S2 尺寸与预算
+
+- Given 新生成的 `assets/models/scout.glb`
+- When 离线解析 GLB JSON / 包围盒
+- Then 脚底 y≈0、身高≈1.60 m、宽 ≤0.90 m、帽檐在 +Z 侧、三角面 ≤3000、材质 =6、四个 clip 齐全、无外部 URI
+
+### S3 降级
+
+- Given 角色 GLB 返回损坏内容
+- When 页面加载
+- Then 占位体可见、`view().character.assets.character === 'error'`、一次 `console.warn`、无 `console.error`、模拟继续推进
+
+## 验收判据
+
+| # | 判据 | 怎么验 |
 |---|---|---|
-| A1 | 角色不再是盒体拼装：GLB 三角面 ≥ 600 且 ≤ 3000 | `tests/unit/character-model.test.js` |
-| A2 | 头部圆润：Head 网格 ≥ 80 面、法线方向 > 12 | 同上 |
-| A3 | 尺寸契约不变：高 1.55–1.65 m、水平 ≤ 0.95 m、脚底 y≈0 | 同上 |
-| A4 | 锚带（`PLAYER_ANCHOR`）覆盖剪影高度 ≥ 40%（§6.3） | 同上 |
-| A5 | 朝向线索保留：眼睛在 +Z、背包在 -Z | 同上 |
-| A6 | 4 段规范动画 idle/run/jump/fall 不退化 | `tests/unit/assets.test.js` + `tests/unit/character.test.js` |
-| A7 | 加载失败降级、零外部请求、无 console.error 不退化 | `tests/unit/character.test.js`（3 个浏览器用例） |
-| A8 | 全量回归 `make verify` = exit 0 | `VERIFY.log` |
+| A1 | 角色不再是 6 方块，包含 Head/Nose/Mustache/Cap/Brim/Eye/Overalls/Button/Glove/Shoe 等命名部件 | `tests/unit/character-model.test.js` |
+| A2 | 三角面 ≥800 且 ≤3000；材质 =6；`glTF.extras.nintendoAssets === false` | 同上 |
+| A3 | 脚底 y≈0、身高 1.55–1.65 m、宽 ≤0.90 m、帽檐 z>0.15 | 同上 |
+| A4 | 单 GLB ≤2.5 MiB、无外部 buffer/image URI | 同上 + `tests/unit/assets.test.js` |
+| A5 | 四态动画、加载成功/失败降级、零外部请求不回归 | `tests/unit/character.test.js`（浏览器） |
+| A6 | 全量既有单测与冻结验收通过 | `make verify` |
 
-## 5. 实现
+## 视觉证据
 
-- `tests/tools/generate-character.mjs`：改用 icosphere/椭球程序化生成，
-  flat shading，3 个材质（primary / anchor / accent），节点动画骨架
-  （Torso / Head / ArmL / ArmR / LegL / LegR / Hips / Pack / Eyes / Hands / Boots）。
-- `assets/models/scout.glb`：重新生成（约 134 KB，1,480 三角面，自包含）。
-- `docs/design/art-direction.md` §6.2：手由「方块」改为「圆角手套」，追加变更记录。
-- 模型仍由脚本可复现；`assets/credits.json` 中登记为 original work，无需改动。
+- `docs/reports/39-character-model.png`：模型 3/4 视图（正面朝向 +Z）
+- `docs/reports/39-character-ingame.png`：游戏内奔跑时的相机视角
 
-## 6. 已知限制
+## 开放问题
 
-- 肢体仍是**刚体节点转动**（非蒙皮骨骼）。在第三人称距离下可读，但近看仍有
-  机械感；如需平滑变形，后续可开「程序化 + 蒙皮」卡。
-- 占位体（模型加载中/失败时）仍是盒体图元；正常加载完成前仅出现数毫秒。
+| # | 问题 | 默认处理 |
+|---|---|---|
+| Q1 | 是否要连关卡平台也去方块化？ | 不做；本卡只改玩家角色（产品负责人已确认） |
+| Q2 | 是否接入任天堂原始模型？ | 禁止；只使用本仓库生成器产出的原创几何体 |
+
+## 爆炸半径
+
+- `tests/tools/generate-character.mjs`、`assets/models/scout.glb`
+- `tests/unit/character-model.test.js`（新增）
+- `docs/design/art-direction.md` §4.1 / §6.3 / §8.4（同步授权的例外）
+- 不改 `src/render/**`：GLB 契约、加载器、动画别名映射全部保持不变
+
+## 变更记录
+
+| 版本 | 日期 | 改了什么 | 谁 |
+|---|---|---|---|
+| 1 | 2026-11-24 | 初稿：马里奥风原创角色，授权例外记录 | 产品负责人 / implementer |

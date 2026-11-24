@@ -1,0 +1,24 @@
+{
+  "parent": "",
+  "contracts": [],
+  "tasks": [
+    {
+      "id": "39",
+      "title": "马里奥风 3D 角色模型适配",
+      "files": [
+        "tests/tools/generate-character.mjs",
+        "assets/models/scout.glb",
+        "assets/credits.json",
+        "tests/unit/character-model.test.js",
+        "docs/design/art-direction.md",
+        "specs/39/spec.md"
+      ],
+      "acceptance": [
+        "spec.md#验收判据"
+      ],
+      "deps": [],
+      "complexity": "normal",
+      "summary": "用程序化原创几何体重建 Mario 风低模角色，保持尺寸/动画/预算契约不回归"
+    }
+  ]
+}
