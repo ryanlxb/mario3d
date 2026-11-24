@@ -1,0 +1,73 @@
+name: 需求 / 想法
+description: 一张新需求的入口。先写一句话也行，剩下的和协调者一起锤炼。
+title: "[idea] "
+labels: ["state:proposed"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **这份模板的用法**：你只要写清「想解决什么」和「什么算解决」，剩下的（spec、拆卡、验收）由 `mario3d-spec` 陪你锤炼出来。
+
+        写完之后，在本 issue 里评论一句 `@orca-bots mario3d-spec 帮我锤炼这个需求`，它会把这份想法变成 `specs/<n>/spec.md` 草案并列出待澄清的问题。
+
+  - type: textarea
+    id: pain
+    attributes:
+      label: 现在哪里疼
+      description: 用事实，不用形容词。哪一步让你觉得不对、慢、或者做不到？
+      placeholder: 例如：角色是方块，看不出是角色；改动任何模型都要手动比对截图。
+    validations:
+      required: true
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: 完成后什么会不一样
+      description: 写成可观测的状态。能拍成一张图、能跑成一条命令、能数出一个数字。
+      placeholder: 例如：场景里角色网格不再是单个 BoxGeometry，且 make verify 仍然退出码 0。
+    validations:
+      required: true
+
+  - type: textarea
+    id: nongoal
+    attributes:
+      label: 明确不做什么（非目标）
+      description: 这一节不写，范围一定会膨胀。宁可多写。
+      placeholder: 例如：不做骨骼动画、不做贴图材质、不动物理参数。
+    validations:
+      required: false
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收草案（能写成测试吗？）
+      description: 每条尽量写成「Given 什么 / When 做什么 / Then 看到什么」。写不成测试的，说明还没想清楚 —— 这没关系，先写出来，锤炼时再拆。
+      placeholder: |
+        A1: 加载关卡后场景里 player 网格不是 BoxGeometry
+        A2: 出生点截图里角色可见（人工）
+    validations:
+      required: false
+
+  - type: dropdown
+    id: role
+    attributes:
+      label: 这条路你猜该谁干（不确定就选「不确定」）
+      description: 选完不用改，拆卡时会重判。
+      options:
+        - 不确定
+        - role:ba（需求与拆卡）
+        - role:architect（架构决策 / ADR）
+        - role:game-designer（玩法与 UI）
+        - role:test-designer（验收设计）
+        - role:dev（实现）
+        - role:release-manager（发版）
+    validations:
+      required: true
+
+  - type: textarea
+    id: risk
+    attributes:
+      label: 风险与影响面（可选）
+      description: 会不会动到已有的验收？会不会需要新依赖？有没有外部约束？
+    validations:
+      required: false
