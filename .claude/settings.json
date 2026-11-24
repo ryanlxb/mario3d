@@ -3,13 +3,9 @@
     "defaultMode": "acceptEdits",
     "deny": [
       "Edit(specs/**/acceptance/**)",
-      "Write(specs/**/acceptance/**)",
       "Edit(.claude/**)",
-      "Write(.claude/**)",
       "Edit(.github/**)",
-      "Write(.github/**)",
       "Edit(CLAUDE.md)",
-      "Write(CLAUDE.md)",
       "Read(.env)",
       "Read(.env.*)",
       "Bash(git push:*)",
