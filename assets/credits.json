@@ -7,7 +7,8 @@
       "author": "mario3d contributors",
       "source": "tests/tools/generate-character.mjs",
       "clipFallbacks": [],
-      "retrieved": "2026-11-20"
+      "retrieved": "2026-11-24",
+      "note": "Procedurally generated from primitives; no Nintendo asset copied. Mario-inspired style authorized by issue #39 (see specs/39/spec.md)."
     },
     {
       "path": "assets/audio/jump.wav",
