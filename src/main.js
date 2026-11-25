@@ -160,6 +160,7 @@ async function boot() {
       // Phase is recomputed from the same pure function the renderer uses, so
       // a reader that lands between two frames still sees a consistent value.
       const phase = nextPhase(uiPhase, snap.state, titleDismissed);
+      const trail = view.trailState();
       return {
         // `aspect` is additive (not in contract §8.1; readers ignore it). It is
         // derived from the projection matrix, not from `.aspect`, so it also
@@ -171,6 +172,9 @@ async function boot() {
           assets: { character: view.character.status },
         },
         ui: { phase, overlayVisible: overlayVisibleFor(phase) },
+        // Card #44: read-only jump-trail state ({ active, count }) — the
+        // canonical assertion surface for A4.
+        effects: { trail: { active: Boolean(trail.active), count: Number(trail.count) || 0 } },
         hud: formatHud(snap),
         audio: audio.state(),
       };

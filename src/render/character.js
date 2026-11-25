@@ -16,7 +16,7 @@ import { clipFromSnapshot, resolveClipMap, CANONICAL_CLIPS } from './character-a
 
 const FADE_SECONDS = 0.12;
 const FACING_DEADZONE = 0.1; // m/s: below this the character keeps its heading
-const PLAYER_HALF_HEIGHT = 0.8; // model origin is at the feet
+export const PLAYER_HALF_HEIGHT = 0.8; // model origin is at the feet
 
 // Palette from docs/design/art-direction.md §4.1 (PLAYER_*).
 const COLORS = {
