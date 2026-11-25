@@ -15,7 +15,8 @@ const MAX_GHOSTS_CEILING = 4; // C3：同一时刻最多 4 张
 const DEFAULT_SPAWN_EVERY_TICKS = 5;
 
 // 实例池上限 8（spec 目标 5）；实际同时最多 4 张，池子留出余量。
-const DEFAULT_POOL_LIMIT = 8;
+// 视图层按同一上限准备槽位（src/render/trail-view.js），两处必须一致。
+export const TRAIL_POOL_LIMIT = 8;
 const DEFAULT_CLEAR_WITHIN_MS = 300;
 
 // 第 1 张最不透明，之后按出生顺序线性递减（A2）。
@@ -31,7 +32,7 @@ export function createTrail(options = {}) {
     MAX_GHOSTS_CEILING,
   );
   const spawnEveryTicks = options.spawnEveryTicks ?? DEFAULT_SPAWN_EVERY_TICKS;
-  const poolLimit = options.poolLimit ?? DEFAULT_POOL_LIMIT;
+  const poolLimit = options.poolLimit ?? TRAIL_POOL_LIMIT;
   const clearTicks = Math.ceil(
     (options.clearWithinMs ?? DEFAULT_CLEAR_WITHIN_MS) / MS_PER_TICK,
   );

@@ -13,17 +13,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../../assets/vendor/three-addons/loaders/GLTFLoader.js';
 import { clipFromSnapshot, resolveClipMap, CANONICAL_CLIPS } from './character-anim.js';
+import { PLAYER_COLORS, PLAYER_HALF_HEIGHT } from './character-constants.js';
 
 const FADE_SECONDS = 0.12;
 const FACING_DEADZONE = 0.1; // m/s: below this the character keeps its heading
-export const PLAYER_HALF_HEIGHT = 0.8; // model origin is at the feet
-
-// Palette from docs/design/art-direction.md §4.1 (PLAYER_*).
-const COLORS = {
-  primary: 0xd24a33,
-  anchor: 0x2e4a6b,
-  accent: 0xf5e6c8,
-};
 
 export function createCharacter(options = {}) {
   const url = options.url || './assets/models/scout.glb';
@@ -210,9 +203,9 @@ function createPlaceholder() {
   const placeholder = new THREE.Group();
   placeholder.name = 'Placeholder';
 
-  const primary = new THREE.MeshLambertMaterial({ color: COLORS.primary, flatShading: true });
-  const anchor = new THREE.MeshLambertMaterial({ color: COLORS.anchor, flatShading: true });
-  const accent = new THREE.MeshLambertMaterial({ color: COLORS.accent, flatShading: true });
+  const primary = new THREE.MeshLambertMaterial({ color: PLAYER_COLORS.primary, flatShading: true });
+  const anchor = new THREE.MeshLambertMaterial({ color: PLAYER_COLORS.anchor, flatShading: true });
+  const accent = new THREE.MeshLambertMaterial({ color: PLAYER_COLORS.accent, flatShading: true });
 
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.55, 0.32), primary);
   torso.position.y = 0.825;
