@@ -158,7 +158,7 @@ cd specs/<n>/acceptance && shasum -a 256 -c MANIFEST.sha256
 ## 6. 反模式（都是踩过的）
 
 - ❌ 用「立即执行 / Run now」当日常触发器 —— 它**跳过 precheck**，会在没有卡的时候空跑烧 token
-- ❌ 在门卫（precheck）里做写操作 —— 门卫只回答「有没有活」，不做任何事
+- ❌ 在门卫（precheck）里做**除抢租约以外**的写操作 —— 门卫只回答「有没有活」，外加把 `agent:ready` 换成 `agent:in-progress`（见 `scripts/lease.sh`）。建 worktree、改代码一律不许
 - ❌ 让 agent 自己写 acceptance 又自己实现 —— 自己出题自己答题
 - ❌ 采信 worker 自报的「验收通过」 —— 必须重跑 + 校验 manifest
 - ❌ 把全局 `~/.claude/CLAUDE.md` 宪法抄进 bot 的 SOUL —— 重复注入、两套真相

@@ -99,6 +99,7 @@ gh pr merge <num> --squash --delete-branch
 | `state:done` + issue 已关但 PR 没合 | **交付真空** | **合并 PR** | 你 |
 | `agent:blocked` | 卡住了 / 要人裁决 | 看最后一条评论 | 你 |
 | 打了 `agent:ready` 但 6 小时没人接 | 门卫不满足（没冻结验收）或该 role 没有流水线 | 看巡检报告 | 你 |
+| 卡被 `agent:in-progress` 锁住但没人在跑 | 租约僵死（dispatch 失败） | 3 小时后门卫会自动释放；急用就手动 `gh issue edit <n> --remove-label agent:in-progress --add-label agent:ready` | 门卫/你 |
 
 **一句话**：`state:proposed` / `acceptance:draft` / `agent:blocked` / 待合并 PR —— 这四种出现时才是你的事。
 
