@@ -3,6 +3,8 @@
 
 import * as THREE from 'three';
 import { createCharacter } from './character.js';
+import { createTrail } from './trail.js';
+import { createTrailView } from './trail-view.js';
 
 const SKY = 0x8fd0ff;
 
@@ -139,6 +141,13 @@ export function createWorldView(level) {
 
   const character = createCharacter({ url: level.characterUrl });
   scene.add(character.group);
+
+  // Jump trail afterimages (card #44): the pure tick-driven state machine plus
+  // a three.js projection that reuses the player's render mesh. Visual only —
+  // reads the snapshot and the event queue, writes neither (contract §9.3).
+  const trail = createTrail();
+  const trailView = createTrailView({ parent: scene, source: character.group });
+  let trailState = { active: false, count: 0 };
   // Kick off the glTF load after the first frame is committed; the placeholder
   // renders in the meantime (contract §9.2).
   const requestFrame = typeof requestAnimationFrame === 'function'
@@ -156,6 +165,10 @@ export function createWorldView(level) {
     // (contract §9.3); the patrol maths stays in src/sim.
     sync(snap, dt, events = [], enemies = []) {
       character.sync(snap, dt);
+      // Drive the trail from the *simulation* tick count (snap.stepCount), not
+      // the render clock, so 30fps and 60fps spawn the same ghosts (S5).
+      trailState = trail.update(snap, events);
+      trailView.sync(trail.ghosts(), character.status);
       flag.rotation.y = snap.state === 'won' ? 0.6 : 0;
       // Activated checkpoints stand out slightly (purely visual).
       checkpointMarkers.forEach((marker, index) => {
@@ -203,11 +216,16 @@ export function createWorldView(level) {
     },
     /** Full-world reset (restart): show every coin and enemy again. */
     restoreVisuals,
+    /** Read-only trail state for view().effects.trail (card #44, spec C5). */
+    trailState: () => trailState,
   };
 
   function restoreVisuals() {
     hurtFlash = 0;
     for (const mesh of coinMeshes) mesh.visible = true;
     for (const mesh of enemyMeshes) mesh.visible = true;
+    trail.reset();
+    trailView.clear();
+    trailState = { active: false, count: 0 };
   }
 }
