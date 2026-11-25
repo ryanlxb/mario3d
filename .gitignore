@@ -6,3 +6,6 @@ __pycache__/
 artifacts/
 
 node_modules/
+
+# 本地 MCP 配置：不提交（但通过 .worktreeinclude 复制进每个 worktree）
+.mcp.json

@@ -1,0 +1,4 @@
+# 新 worktree 创建时从主 checkout 复制（不是共享/符号链接）的本地文件。
+# 只有被 gitignore、且在主 checkout 里存在的字面路径会被复制；不支持 glob。
+.mcp.json
+.claude/settings.local.json
