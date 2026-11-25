@@ -119,3 +119,20 @@
 | A6 | `role:human` | 视觉确认（不单独开卡，作为 44-DEV 的 `human_gate`） | 44-DEV |
 
 > 当前默认值下不需要 `role:architect` / `role:game-designer`；若冻结前改数量、时长或颜色，建议补一张 `role:game-designer` 设计卡。
+
+## 冻结口径（2026-11-25 拍板）
+
+test-designer 起草验收时提出 8 处歧义，以下是人的裁定，作为验收的唯一口径：
+
+| 项 | 决定 |
+|---|---|
+| C1 API | 冻结最小接口：`createTrail() / update(snap, events) / ghosts() / stats()`。内部实现自由，改签名需重新冻结 spec |
+| C2 A2 口径 | A2 只断言状态机暴露的 `ghost.opacity` 严格递减；three 材质是否真被写入由 A4（浏览器）覆盖，不在 A2 里断言 |
+| C3 并发上限 | **同一时刻最多 4 张**；新跳跃开始时清掉上一次残留（与 S3 一致）。池容量 8 只是上限，draw call 预算仍为 **+4** |
+| C4 首张时刻 | 起跳 tick `count=0`，**+5 tick 生成第一张** |
+| C5 `active` | `active = 跳跃进行中 或 count > 0` |
+| C6 card-meta | issue 的 `card-meta.status` 与 spec 同步为 `frozen` |
+| C7 A5 | 不写成 `.test.js`（会递归调用 `make verify`），交给验收闸门 G3 执行 |
+| C8 S5 | 「tick 驱动、帧率无关」并入 A1，不单列判据 |
+
+**验收资产的落地方式（方案 A）**：草案先留在 `docs/reports/44-acceptance-draft/`；dev 按草案实现并让它转绿；人在合并时把草案 promote 进 `specs/44/acceptance/` 并生成 `MANIFEST.sha256` 冻结。目的是让 `make verify`（全局）在实现落地前保持绿。
