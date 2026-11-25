@@ -14,15 +14,15 @@ run() {
 if [ -n "${TESTS:-}" ]; then
   for t in $TESTS; do
     case "$t" in
-      *.test.js|*.test.mjs) run node --test "$t" ;;
+      *.test.js|*.test.mjs) run node --test --test-concurrency=1 "$t" ;;
       *.py)                 run python3 "$t" ;;
-      *)                    run node --test "$t" ;;
+      *)                    run node --test --test-concurrency=1 "$t" ;;
     esac
   done
 else
-  if compgen -G "tests/unit/*.test.js" >/dev/null; then run node --test tests/unit/*.test.js; fi
+  if compgen -G "tests/unit/*.test.js" >/dev/null; then run node --test --test-concurrency=1 tests/unit/*.test.js; fi
   if compgen -G "specs/*/acceptance/*.test.js" >/dev/null; then
-    run node --test specs/*/acceptance/*.test.js
+    run node --test --test-concurrency=1 specs/*/acceptance/*.test.js
   fi
 fi
 
