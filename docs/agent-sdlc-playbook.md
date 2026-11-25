@@ -40,7 +40,7 @@
 
 ```bash
 # 状态行： - 状态：draft  →  - 状态：frozen
-sed -i '' 's/^- 状态：draft.*$/- 状态：frozen（人已确认：YYYY-MM-DD）/' specs/<n>/spec.md
+sed -i '' 's/^- 状态：draft.*$/- 状态：frozen（人已确认：YYYY-MM-DD）/' specs/<n>/spec.md  # Linux 去掉 -i 后面的 ''
 git checkout -b spec/<n>-freeze && git add specs/<n>/spec.md \
   && git commit -m "spec(<n>): freeze" && git push -u origin spec/<n>-freeze
 gh pr create --fill && gh pr merge --squash --delete-branch
@@ -59,7 +59,6 @@ test-designer 干完会把标签设成 `acceptance:draft` + `state:blocked`，�
 ```bash
 mkdir -p specs/<n>/acceptance
 cp docs/reports/<n>-acceptance-draft/* specs/<n>/acceptance/
-rm -f specs/<n>/acceptance/README.md.bak
 cd specs/<n>/acceptance && find . -type f ! -name MANIFEST.sha256 \
   -exec shasum -a 256 {} \; | sort -k2 > MANIFEST.sha256
 ```
