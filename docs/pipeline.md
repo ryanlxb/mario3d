@@ -116,6 +116,10 @@
 2. `specs/<id>/acceptance/` 有测试 + `MANIFEST.sha256`
 3. issue 正文有 `card-meta`（机器可读的验收判据）
 
+**dev 流水线的门卫已经把第 2 条写成硬检查**：它只会接「`specs/<id>/acceptance/MANIFEST.sha256` 存在」的卡。没有冻结验收的卡，打 `agent:ready` 也不会有人接。
+
+**验收资产谁写**：`specs/**/acceptance/**` 被 `.claude/hooks/guard-paths.sh` 设为只读，**agent 写不进去**（这是刻意的）。test-designer 只能把草案写到 `docs/reports/<id>-acceptance-draft/`，由人把它移进 `specs/` 并生成 `MANIFEST.sha256` 冻结。
+
 **G2 进 review** —— worker 必须在 issue 里留固定三行：
 
 ```
