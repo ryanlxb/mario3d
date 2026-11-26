@@ -159,6 +159,7 @@ head -1 VERIFY.log          # 必须是 exit=0
 | `make verify` 时红时绿 | 浏览器测试对并行负载敏感 | 已用 `--test-concurrency=1` 固定；若仍抖动，重跑一次确认 |
 | worker 说通过但 main 上没有代码 | 验收 ≠ 交付 | 合并 PR；巡检会提醒“已验收未合并” |
 | 本地 `make verify` 突然红很多 | 本地 checkout 落后 `origin/main`，门卫查的是旧 `specs/` | `git pull --ff-only` 后重跑 |
+| 自动化全部静默不跑 | **Orca 一个窗口都没有**（全部关掉）→ 运行时报 `No Orca window was available` | 打开 Orca 窗口（留一个即可，可最小化）；这是硬前提 |
 | Orca 升级后会话断了 | 自动更新会重启进程 | 等升级完再派活；升级不丢 bot/automation |
 
 ---
