@@ -50,7 +50,7 @@
 | # | 工序 | role 标签 | 产出 | 人做什么 |
 |---|---|---|---|---|
 | ① | 立项 / 锤炼 | `role:pm` / `role:ba` | `specs/<id>/spec.md` + 子卡 + `card-meta` | 与 AI 锤炼；**冻结 spec** |
-| ② | 设计 | `role:architect` / `role:game-designer` | `docs/adr/*.md` 或 `design/tokens.json` + mocks + 截图 | **挑选并冻结设计** |
+| ② | 设计 | `role:architect` / `role:game-designer` | ADR：`docs/adr/NNNN-<slug>.md`（背景/选项/决策/后果/**可验证约束**）；UX：`docs/design/<n>-<slug>/`（`tokens.json` + `mocks/*.html` ×2 + `shots/*.png` + README 对比） | **接受 ADR（`adr:accepted`）/ 冻结设计（`design:frozen`）** |
 | ③ | 测试设计 | `role:test-designer` | `specs/<id>/acceptance/*` + `MANIFEST.sha256` | **冻结验收资产** |
 | ④ | 实现 | `role:dev` | 代码 + `VERIFY.log`（首行 `exit=`） | 不介入 |
 | ⑤ | 验收 | （由 bot 执行） | 复验证据 + 关单 | 只看例外与视觉类 |
@@ -149,9 +149,13 @@ cd specs/<n>/acceptance && shasum -a 256 -c MANIFEST.sha256
 | 验收：mario3d state:review | 每 30 分钟 | open + `state:review` | 启用 |
 | 巡检：孤儿与积压 | 每天 09:00 | 无（每天一次，便宜） | 启用 |
 | 测试设计：acceptance 起草 | 每 30 分钟 | open + `role:test-designer` + `agent:ready` | 启用 |
+| 架构设计：ADR 起草 | 每 30 分钟 | open + `role:architect` + `agent:ready` + spec 已 frozen | 启用 |
+| 体验设计：tokens + mocks + 截图 | 每 30 分钟 | open + `role:game-designer` + `agent:ready` + spec 已 frozen | 启用 |
 
-**没有流水线接的角色**：`role:pm` / `role:ba` / `role:architect` / `role:game-designer` / `role:release-manager` / `role:human`。
+**没有流水线接的角色**：`role:pm` / `role:ba` / `role:release-manager` / `role:human`。
 这些是**人驱动的工序**，不是漏配。给它们打 `agent:ready` **不会有人接** —— 巡检会提醒你。
+
+设计类工序的产出**不是代码**，所以它们都以「草案 + 人拍板」收尾：ADR 停在 `adr:proposed`，UX 停在 `design:draft`，等你改成 `adr:accepted` / `design:frozen`。
 
 ---
 
