@@ -67,8 +67,22 @@ for i in json.load(sys.stdin):
     if role in names and "agent:ready" in names and "agent:in-progress" not in names:
         print(i["number"])
 ' "$ROLE" 2>/dev/null); do
-  if [ -f "$ROOT/specs/$n/acceptance/MANIFEST.sha256" ] \
-     || [ -f "$ROOT/docs/reports/$n-acceptance-draft/README.md" ]; then
+  # 每个工序的准入条件不同（G1 按 role 解释）：
+  #   role:dev          -> 必须有冻结验收（MANIFEST）或验收草案
+  #   role:test-designer-> 必须有已冻结的 spec
+  #   role:architect    -> 必须有已冻结的 spec（ADR 由 spec 驱动）
+  #   role:game-designer-> 必须有已冻结的 spec
+  spec_frozen() { [ -f "$ROOT/specs/$n/spec.md" ] && grep -q "状态：frozen" "$ROOT/specs/$n/spec.md"; }
+  ok=0
+  case "$ROLE" in
+    role:dev)
+      if [ -f "$ROOT/specs/$n/acceptance/MANIFEST.sha256" ] \
+         || [ -f "$ROOT/docs/reports/$n-acceptance-draft/README.md" ]; then ok=1; fi ;;
+    role:test-designer|role:architect|role:game-designer)
+      spec_frozen && ok=1 ;;
+    *) ok=1 ;;
+  esac
+  if [ "$ok" -eq 1 ]; then
     # 先抢锁再放行 —— 这两步的顺序就是整个机制的意义
     gh issue edit "$n" -R "$REPO" --add-label agent:in-progress --remove-label agent:ready >/dev/null 2>&1 || continue
     # 复核：锁必须真的落地，否则宁可这轮不派活

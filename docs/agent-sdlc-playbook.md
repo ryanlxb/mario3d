@@ -91,7 +91,9 @@ gh pr merge <num> --squash --delete-branch
 |---|---|---|---|
 | `state:proposed` | 需求刚进来 / 锤炼中 | 回答它的问题 | 你 |
 | `role:test-designer` + `agent:ready` | 等 test-designer 起草验收 | 不用管（30 分钟内会自动接） | 流水线 |
-| `acceptance:draft` + `state:blocked` | 草案出来了 | **审 + promote + 冻结** | 你 |
+| `acceptance:draft` + `state:blocked` | 验收草案出来了 | **审 + promote + 冻结** | 你 |
+| `adr:proposed` + `state:blocked` | ADR 草案出来了 | **读「决策」与「可验证约束」→ 改状态为 accepted** | 你 |
+| `design:draft` + `state:blocked` | UX 方案出来了（2 个 mock + 截图） | **看图选一个 → `design:frozen`** | 你 |
 | `role:dev` + `agent:ready` | 等实现 | 不用管 | 流水线 |
 | `agent:in-progress` | 正在干 | 不用管 | worker |
 | `state:review` + `acceptance:frozen` | 等验收 bot 复验 | 不用管（30 分钟内） | 验收 bot |
@@ -113,6 +115,8 @@ gh pr merge <num> --squash --delete-branch
 | `mario3d-verify` bot | 每 30 分钟扫 `state:review` | 独立复验 verify + MANIFEST，通过关单、失败打回 | 别手工关 `state:review` 的卡 |
 | 接单流水线 | 每 30 分钟 | 接 `role:dev` + `agent:ready`（且验收已冻结）→ 起 worker | 别用「立即执行」按钮当触发器 |
 | 测试设计流水线 | 每 30 分钟 | 接 `role:test-designer` → 产验收草案 | 别让它自己冻结（它不会） |
+| 架构流水线 | 每 30 分钟 | 接 `role:architect` → 产 ADR（状态 `proposed`） | 别让它自己改成 `accepted` |
+| 体验设计流水线 | 每 30 分钟 | 接 `role:game-designer` → 产 tokens + 2 个 mock + 截图 | 别让它直接改 `src/` |
 | 每日巡检 | 每天 09:00 | 孤儿 / 积压 / 未合并 / 超期 blocked + **今日待办** | 别忽略它的待办清单 |
 
 ---
@@ -149,7 +153,7 @@ head -1 VERIFY.log          # 必须是 exit=0
 
 | 症状 | 原因 | 处置 |
 |---|---|---|
-| 打了 `agent:ready` 但一直没人接 | G1 不满足（没有冻结验收）；或该 role 没有流水线（pm/ba/architect/game-designer/release-manager/human） | 补 acceptance 再打；或人工执行该工序 |
+| 打了 `agent:ready` 但一直没人接 | G1 不满足（dev 缺冻结验收 / 设计类缺 frozen spec）；或该 role 没有流水线（pm/ba/release-manager/human） | 补对应产物再打；或人工执行该工序 |
 | 验收 bot 打回 | 判据没过 | 看它的评论（写了哪条失败、真实报错）；修完重打 `agent:ready` |
 | 验收 bot 报“找不到交棒信息” | worker 没留 `worktree/branch/verify` 三行 | 让它重跑；或手工补评论 |
 | `make verify` 时红时绿 | 浏览器测试对并行负载敏感 | 已用 `--test-concurrency=1` 固定；若仍抖动，重跑一次确认 |
