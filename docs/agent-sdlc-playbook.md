@@ -34,9 +34,20 @@
 
 它交付时一定是三样：`specs/<n>/spec.md` 草案 + 待澄清清单 + 拆卡建议（哪几张子卡、各带什么 role）。
 
-### 动作 3 · 冻结 spec
+### 动作 3 · 冻结 spec（一条命令，顺便触发下游）
 
-看一遍 `specs/<n>/spec.md` 的「目标 / 非目标 / 验收草案」，**改掉你不认同的地方**，然后把状态行改掉：
+看一遍 `specs/<n>/spec.md` 的「目标 / 非目标 / 验收草案」，**改掉你不认同的地方**，然后：
+
+```bash
+scripts/freeze-spec.sh <卡号>                 # 默认交给 role:test-designer（先起草验收）
+scripts/freeze-spec.sh <卡号> role:game-designer   # 或直接进 UI 设计
+scripts/freeze-spec.sh <卡号> role:dev             # 或跳过验收直接开发
+```
+
+它会做三件事：把 spec 状态改成 `frozen`、给卡打上 `下一道工序 + agent:ready`、在 issue 留痕。
+**这一步就是“人授权”** —— 打完标签，下一个整半点门卫就会自动接手。
+
+手工等价写法（不想用脚本时）：
 
 ```bash
 # 状态行： - 状态：draft  →  - 状态：frozen
