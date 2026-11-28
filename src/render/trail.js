@@ -1,13 +1,11 @@
 // 卡 #44：跳跃拖尾残影的纯状态机。
+// 卡 #56：落地即清空 —— 残影只属于空中段，落地后继续跑动不得有地面残留。
 //
 // 不依赖 three / DOM / 墙钟，只由固定 120Hz 模拟 tick 驱动，因此可以在 Node
 // 里直接验收（A1–A3）。three.js 侧的投影在 ./trail-view.js。
 //
 // 接口按 specs/44/acceptance/helpers.mjs 的验收契约（specs/44/spec.md C1）：
 //   createTrail(options?) -> { update(snap, events), ghosts(), stats(), reset() }
-
-const SIM_HZ = 120;
-const MS_PER_TICK = 1000 / SIM_HZ;
 
 // 起跳后每 5 tick（≈41.7ms）一张，最多 4 张（spec Q4 / C4）。
 const DEFAULT_MAX_GHOSTS = 4;
@@ -17,7 +15,6 @@ const DEFAULT_SPAWN_EVERY_TICKS = 5;
 // 实例池上限 8（spec 目标 5）；实际同时最多 4 张，池子留出余量。
 // 视图层按同一上限准备槽位（src/render/trail-view.js），两处必须一致。
 export const TRAIL_POOL_LIMIT = 8;
-const DEFAULT_CLEAR_WITHIN_MS = 300;
 
 // 第 1 张最不透明，之后按出生顺序线性递减（A2）。
 const FIRST_OPACITY = 0.6;
@@ -33,15 +30,11 @@ export function createTrail(options = {}) {
   );
   const spawnEveryTicks = options.spawnEveryTicks ?? DEFAULT_SPAWN_EVERY_TICKS;
   const poolLimit = options.poolLimit ?? TRAIL_POOL_LIMIT;
-  const clearTicks = Math.ceil(
-    (options.clearWithinMs ?? DEFAULT_CLEAR_WITHIN_MS) / MS_PER_TICK,
-  );
 
   let lastTick = null;
   let jumping = false;
   let jumpStartTick = null;
   let spawnOrdinal = 0;
-  let landedTick = null;
   const ghosts = [];
   let poolSize = 0;
   let allocated = 0;
@@ -56,7 +49,6 @@ export function createTrail(options = {}) {
     jumping = false;
     jumpStartTick = null;
     spawnOrdinal = 0;
-    landedTick = null;
     poolSize = 0;
     allocated = 0;
   }
@@ -67,15 +59,14 @@ export function createTrail(options = {}) {
     jumping = true;
     jumpStartTick = tick;
     spawnOrdinal = 0;
-    landedTick = null;
   }
 
-  // S6：没有起跳事件的离地（走出平台）不产生残影，因此这里只对
-  // “正在跳跃”或“仍有残影”的落地生效。
-  function land(tick) {
-    if (!jumping && ghosts.length === 0) return;
+  // 落地即清空：残影只属于空中段（卡 #56）。若保留哪怕短暂的一瞬间，
+  // 落地后继续跑动就会把空中的快照留在地面上，形成“跑步拖影”。
+  // S6：没有起跳事件的离地（走出平台）本就没有残影，这里是无害的 no-op。
+  function land() {
     jumping = false;
-    landedTick = tick;
+    clearGhosts();
   }
 
   function yawFrom(player) {
@@ -128,7 +119,6 @@ export function createTrail(options = {}) {
       jumping = false;
       jumpStartTick = null;
       spawnOrdinal = 0;
-      landedTick = null;
     }
     lastTick = tick;
 
@@ -136,7 +126,7 @@ export function createTrail(options = {}) {
     for (const event of events) {
       if (!event) continue;
       if (event.type === 'jump') beginJump(tick);
-      else if (event.type === 'land') land(tick);
+      else if (event.type === 'land') land();
     }
 
     // 生成由 tick 驱动：一帧跨多个固定步时在这里补齐（S5，帧率无关）。
@@ -149,12 +139,6 @@ export function createTrail(options = {}) {
         const spawnTick = jumpStartTick + (spawnOrdinal + 1) * spawnEveryTicks;
         spawnGhost(spawnTick, snap && snap.player);
       }
-    }
-
-    // 落地后 300ms（36 tick）内全部消失（A2）。
-    if (landedTick !== null && tick - landedTick >= clearTicks) {
-      clearGhosts();
-      landedTick = null;
     }
 
     return { active: jumping || ghosts.length > 0, count: ghosts.length };
