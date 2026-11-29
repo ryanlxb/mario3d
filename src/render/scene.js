@@ -3,7 +3,6 @@
 
 import * as THREE from 'three';
 import { createCharacter } from './character.js';
-import { createTrail } from './trail.js';
 
 const SKY = 0x8fd0ff;
 
@@ -141,15 +140,6 @@ export function createWorldView(level) {
   const character = createCharacter({ url: level.characterUrl });
   scene.add(character.group);
 
-  // Jump trail afterimages: the pure tick-driven state machine from card #44
-  // stays wired so `view().effects.trail = { active, count }` keeps its shape
-  // (#44 A4 depends on it), but the three.js projection is deliberately NOT
-  // created — card #57 + the owner's 2026-11-29 decision drop the afterimage
-  // visual entirely, so no ghost mesh is ever instantiated or rendered. The
-  // state machine still reads the snapshot and event queue and writes neither
-  // (contract §9.3).
-  const trail = createTrail();
-  let trailState = { active: false, count: 0 };
   // Kick off the glTF load after the first frame is committed; the placeholder
   // renders in the meantime (contract §9.2).
   const requestFrame = typeof requestAnimationFrame === 'function'
@@ -167,11 +157,6 @@ export function createWorldView(level) {
     // (contract §9.3); the patrol maths stays in src/sim.
     sync(snap, dt, events = [], enemies = []) {
       character.sync(snap, dt);
-      // Drive the trail from the *simulation* tick count (snap.stepCount), not
-      // the render clock, so 30fps and 60fps spawn the same ghosts (S5).
-      // Card #57: keep the state machine ticking for the read-only `effects.trail`
-      // surface, but never project its ghosts into the scene (no afterimages).
-      trailState = trail.update(snap, events);
       flag.rotation.y = snap.state === 'won' ? 0.6 : 0;
       // Activated checkpoints stand out slightly (purely visual).
       checkpointMarkers.forEach((marker, index) => {
@@ -219,15 +204,11 @@ export function createWorldView(level) {
     },
     /** Full-world reset (restart): show every coin and enemy again. */
     restoreVisuals,
-    /** Read-only trail state for view().effects.trail (card #44, spec C5). */
-    trailState: () => trailState,
   };
 
   function restoreVisuals() {
     hurtFlash = 0;
     for (const mesh of coinMeshes) mesh.visible = true;
     for (const mesh of enemyMeshes) mesh.visible = true;
-    trail.reset();
-    trailState = { active: false, count: 0 };
   }
 }

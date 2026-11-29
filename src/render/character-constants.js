@@ -1,8 +1,8 @@
 // 角色渲染共用常量：与 three 无关的纯数据。
 //
-// 单独成文件是为了让视图层（src/render/trail-view.js）能在 Node 里被单测
-// 直接导入 —— character.js 依赖 GLTFLoader（bare 'three' 说明符），在 Node
-// 下无法解析；这里只放数值，两侧都能引用，避免调色板/尺寸出现第二份拷贝。
+// 单独成文件是为了让消费方能在 Node 里直接导入这些数值 —— character.js 依赖
+// GLTFLoader（bare 'three' 说明符），在 Node 下无法解析；这里只放数值，
+// 避免调色板/尺寸出现第二份拷贝。
 
 // 模型原点在脚底，快照给的是角色中心。
 export const PLAYER_HALF_HEIGHT = 0.8;
