@@ -4,7 +4,6 @@
 import * as THREE from 'three';
 import { createCharacter } from './character.js';
 import { createTrail } from './trail.js';
-import { createTrailView } from './trail-view.js';
 
 const SKY = 0x8fd0ff;
 
@@ -142,11 +141,14 @@ export function createWorldView(level) {
   const character = createCharacter({ url: level.characterUrl });
   scene.add(character.group);
 
-  // Jump trail afterimages (card #44): the pure tick-driven state machine plus
-  // a three.js projection that reuses the player's render mesh. Visual only —
-  // reads the snapshot and the event queue, writes neither (contract §9.3).
+  // Jump trail afterimages: the pure tick-driven state machine from card #44
+  // stays wired so `view().effects.trail = { active, count }` keeps its shape
+  // (#44 A4 depends on it), but the three.js projection is deliberately NOT
+  // created — card #57 + the owner's 2026-11-29 decision drop the afterimage
+  // visual entirely, so no ghost mesh is ever instantiated or rendered. The
+  // state machine still reads the snapshot and event queue and writes neither
+  // (contract §9.3).
   const trail = createTrail();
-  const trailView = createTrailView({ parent: scene, source: character.group });
   let trailState = { active: false, count: 0 };
   // Kick off the glTF load after the first frame is committed; the placeholder
   // renders in the meantime (contract §9.2).
@@ -167,8 +169,9 @@ export function createWorldView(level) {
       character.sync(snap, dt);
       // Drive the trail from the *simulation* tick count (snap.stepCount), not
       // the render clock, so 30fps and 60fps spawn the same ghosts (S5).
+      // Card #57: keep the state machine ticking for the read-only `effects.trail`
+      // surface, but never project its ghosts into the scene (no afterimages).
       trailState = trail.update(snap, events);
-      trailView.sync(trail.ghosts(), character.status);
       flag.rotation.y = snap.state === 'won' ? 0.6 : 0;
       // Activated checkpoints stand out slightly (purely visual).
       checkpointMarkers.forEach((marker, index) => {
@@ -225,7 +228,6 @@ export function createWorldView(level) {
     for (const mesh of coinMeshes) mesh.visible = true;
     for (const mesh of enemyMeshes) mesh.visible = true;
     trail.reset();
-    trailView.clear();
     trailState = { active: false, count: 0 };
   }
 }
