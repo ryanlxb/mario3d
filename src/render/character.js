@@ -6,9 +6,11 @@
 //      visible if loading fails (ADR D3 / contract §9.2);
 //   3. the canonical clip state exposed through view().character.
 //
-// Failure policy: a failed load must NOT call console.error (v1 A7 forbids any
-// console.error on the page); it logs exactly one console.warn, keeps the
-// placeholder and reports assets.character === 'error'.
+// Failure policy: a failed load is a recoverable, normal-runtime failure. v1 A7
+// requires the page to stay free of uncaught errors (console.error included)
+// during normal operation, so this path logs exactly one console.warn, keeps
+// the placeholder and reports assets.character === 'error'. The only
+// console.error the page may emit is the single boot-fatal one in src/main.js.
 
 import * as THREE from 'three';
 import { GLTFLoader } from '../../assets/vendor/three-addons/loaders/GLTFLoader.js';

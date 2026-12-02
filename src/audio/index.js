@@ -4,7 +4,8 @@
 // nor `src/render`. It receives already-drained event objects and plays a sound
 // per event type — nothing here reads the world or the DOM tree.
 //
-// Degradation contract:
+// Degradation contract (normal runtime: A7 allows no console.error; the single
+// boot-fatal console.error in src/main.js is the sole exception):
 //   * no / throwing AudioContext      -> available=false, one console.warn,
 //                                        game keeps running (no console.error);
 //   * autoplay refused on unlock      -> available=true, unlocked=false, a warn;
@@ -62,7 +63,8 @@ export function createAudio(options = {}) {
     } catch (error) {
       available = false;
       warnedUnavailable = true;
-      // §9.5: warn exactly once; MUST NOT error (A7 forbids console.error).
+      // §9.5: warn exactly once; MUST NOT error. Normal-runtime A7 forbids
+      // console.error; only the boot-fatal path in src/main.js may emit one.
       warn(`音频不可用，已静音运行（${error && error.name ? error.name : 'init failed'}）`);
     }
   } else if (!warnedUnavailable) {

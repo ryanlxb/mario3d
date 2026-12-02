@@ -250,8 +250,10 @@ async function boot() {
 }
 
 boot().catch((error) => {
-  // Contract §7.3: surface boot failures in the HUD and log exactly one error;
-  // throwing again would double-report (and A7 forbids stray console.error).
+  // Contract §7.3: surface boot failures in the HUD and log exactly one error.
+  // This is the one console.error A7 permits: A7 constrains normal runtime to
+  // no uncaught errors (console.error included); the boot-fatal path is the
+  // bounded exception. Throwing again would double-report.
   const hud = document.getElementById('hud-state');
   if (hud) hud.textContent = `boot error: ${error.message}`;
   console.error(error);
