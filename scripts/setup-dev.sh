@@ -10,15 +10,23 @@ if ! command -v python3 >/dev/null 2>&1; then
   exit 1
 fi
 
-if ! command -v pip3 >/dev/null 2>&1 && ! python3 -m pip --version >/dev/null 2>&1; then
+if ! python3 -m pip --version >/dev/null 2>&1; then
   echo "ERROR: 需要 pip（python3 -m pip --version 失败）" >&2
   exit 1
 fi
 
+# 虚拟环境里不能用 --user；全局 Python 优先装到用户目录，避免写系统 site-packages。
 echo "==> 安装 Python 依赖（requirements-dev.txt）"
-python3 -m pip install -r requirements-dev.txt
+if [ -n "${VIRTUAL_ENV:-}" ]; then
+  python3 -m pip install -r requirements-dev.txt
+else
+  python3 -m pip install --user -r requirements-dev.txt
+fi
 
 echo "==> 安装 Chromium 浏览器（Playwright）"
 python3 -m playwright install chromium
+
+echo "==> 校验 playwright 可导入"
+python3 -c 'import playwright; from importlib.metadata import version; print("playwright", version("playwright"), "import OK")'
 
 echo "==> 完成。运行 make verify 检查环境。"
