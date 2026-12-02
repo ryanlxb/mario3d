@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { createCharacter } from './character.js';
+import { createCoinVisibility } from './coin-visibility.js';
 
 const SKY = 0x8fd0ff;
 
@@ -119,6 +120,12 @@ export function createWorldView(level) {
   });
   scene.add(coinGroup);
 
+  // Coin visibility is event-driven, never inferred from `snap.coins` (a bare
+  // count). Inferring would assume pickups happen in index order, so eating
+  // coin 5 first would also hide coin 0 (GitHub #63). The pure tracker keeps
+  // the hidden set and `sync` projects it onto the meshes each frame.
+  const coinVisibility = createCoinVisibility(coinMeshes.length);
+
   const enemyGroup = new THREE.Group();
   const enemyById = new Map();
   const enemyMeshes = (level.enemies || []).map((enemy) => {
@@ -163,18 +170,18 @@ export function createWorldView(level) {
         marker.scale.setScalar(index <= snap.checkpointIndex ? 1.15 : 1);
       });
 
-      // Coins spin until collected. `snap.coins` exposes only the total, so a
-      // coin hides from its own pickup event; the index comparison covers a
-      // frame that sampled the snapshot before the event was drained.
+      // Coins spin until collected. Visibility is driven by pickup *events*
+      // (each carries the collected index); it is never inferred from the
+      // collected total `snap.coins`, which would assume index-order pickups
+      // (GitHub #63). The projection below also self-heals: any coin not in
+      // the hidden set is shown, so a stale frame cannot keep a coin hidden.
+      for (const mesh of coinMeshes) mesh.rotation.z += dt * 2.4;
+      coinVisibility.apply(events);
       for (const mesh of coinMeshes) {
-        mesh.rotation.z += dt * 2.4;
-        if (mesh.userData.coinIndex < snap.coins) mesh.visible = false;
+        mesh.visible = !coinVisibility.isHidden(mesh.userData.coinIndex);
       }
       for (const event of events) {
-        if (event.type === 'coin') {
-          const mesh = coinMeshes[event.index];
-          if (mesh) mesh.visible = false;
-        } else if (event.type === 'stomp') {
+        if (event.type === 'stomp') {
           const mesh = enemyById.get(event.enemyId);
           if (mesh) mesh.visible = false;
         } else if (event.type === 'hurt') {
@@ -208,6 +215,7 @@ export function createWorldView(level) {
 
   function restoreVisuals() {
     hurtFlash = 0;
+    coinVisibility.reset();
     for (const mesh of coinMeshes) mesh.visible = true;
     for (const mesh of enemyMeshes) mesh.visible = true;
   }
