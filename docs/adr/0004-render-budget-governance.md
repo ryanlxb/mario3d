@@ -1,7 +1,7 @@
 # ADR 0004：渲染预算治理（draw call / 材质 / 包体 / 网格分配）
 
-- 状态：proposed（v2 修订待 owner 接受）
-- 日期：2026-11-26（v1）／2026-12-02（v2 修订）
+- 状态：accepted（2026-12-02 落地 V1/V3 出生点浏览器断言）
+- 日期：2026-11-26（v1）／2026-12-02（v2 修订、v3 落地）
 - 卡片：`specs/55/spec.md`（frozen，2026-11-26）；issue #55
 - 决策者：architect
 - 被取代：无（当前有效）
@@ -231,9 +231,9 @@ call（除非同时合并几何或改成实例化）。把「实例 ≤ 6」当�
 
 | ID | 约束 | 命令 / 场景 | 阈值 | 当前实测 | 状态 |
 |---|---|---|---|---|---|
-| V1 | 任意一帧 `metrics().drawCalls` | headless Chromium 1280×720，level1 出生点原地起跳，ready 与 placeholder 两阶段，逐帧采样取最大值 | **≤ 120** | 退役前 111 / 88；**退役后无法测量**（采样器等待已删除的 `view().effects.trail`） | **待落地**：断言与采样器都需重写（见 §5.5） |
+| V1 | 任意一帧 `metrics().drawCalls` | `tests/unit/browser-render-budget.test.js`（headless Chromium 1280×720，level1 出生点，ready 阶段一次完整起跳+落地，180 帧逐帧采样取最大值） | **≤ 120** | 111（2026-12-02 #66 实测） | **已落地**（2026-12-02，#66） |
 | V2 | ~~残影相对同场景无残影基线的增量~~ | ~~`specs/49/acceptance/a3_trail_draw_delta.test.js`~~ | ~~≤ 4~~ | — | **已失效**（#58 退役，残影代码与验收已归档） |
-| V3 | 任意一帧 `metrics().triangles` | 同 V1 场景，断言 `max(任意帧) ≤ 60000` | **≤ 60,000** | 静止 5,688 | **待落地**（当前无任何断言） |
+| V3 | 任意一帧 `metrics().triangles` | 同 V1 场景（`tests/unit/browser_render_budget_check.py` 同一窗口），断言 `max(任意帧) ≤ 60000` | **≤ 60,000** | 5,688（2026-12-02 #66 实测） | **已落地**（2026-12-02，#66） |
 | V4 | 首屏运行时代码字节数 = `assets/vendor/**` + `src/**/*.js` + `index.html` + `styles.css` | 新增 `tests/unit/render-budget.test.js`，`statSync` 求和（Node，无需浏览器） | **≤ 2.5 MiB** | 1,526,896 B = 1.456 MiB | **待落地** |
 | V5 | `assets/**` 总量；单个 GLB | `node --test tests/unit/assets.test.js`（现有断言） | 总量 **≤ 8 MiB**；单 GLB **≤ 2.5 MiB** | 1,545,471 B；80,936 B | 已落地 |
 | V6 | 材质种类 = `renderer.info.programs.length` | 在 `metrics()` 增加 `programs`（契约 §8.2 **增补字段**），用 V1 同一场景逐帧取最大值 | **≤ 6** | 未实测（字段不存在） | **待落地**；落地前见 §5.4 |
@@ -289,9 +289,25 @@ call（除非同时合并几何或改成实例化）。把「实例 ≤ 6」当�
   **归档目录根本不会被发现**。
 - 补法（建议下一张 dev 卡）：把 V1 的断言搬到 `tests/unit/render-budget.test.js`
   或新建一张卡的 `acceptance/`，并让 V3（triangles）、V4（运行时码）、V6（program 数）、
-  V8（阈值单一来源）一并落地。**在此之前，渲染预算处于「无自动保护」状态。**
+  V8（阈值单一来源）一并落地。
+- **进展（2026-12-02 #66）**：V1 与 V3 已补回可执行断言（见 §5.6），渲染预算不再是
+  「完全无自动保护」；V4/V6/V8 仍待后续卡。
 
 教训：**退役一张卡会带走它携带的门禁**。退役清单里必须显式回答「它守卫的约束现在由谁守」。
+
+### 5.6 落地范围（#66，2026-12-02）
+
+- **已落地**：出生点场景的浏览器断言 `drawCalls ≤ 120`（V1）与 `triangles ≤ 60,000`
+  （V3）。入口 `tests/unit/browser-render-budget.test.js` → `tests/unit/browser_render_budget_check.py`：
+  headless Chromium 1280×720、level1 出生点、等待 glTF `ready` 后驱动一次完整起跳与
+  落地，在 180 帧窗口内逐帧采样并取**峰值**。实测 `drawCalls=111`、`triangles=5,688`
+  （预算 120 / 60,000）。文件名含 `browser`，缺 python3 playwright 时由 `scripts/verify.sh`
+  按既有逻辑 SKIP，不会误判为失败。
+- **暂缓**：`programs ≤ 6`（V6）需要契约 §8.2 与 `metrics()` **增补**字段，本次不改
+  `metrics()` 既有字段，单列后续卡；落地前该条仍只能人工评审（见 §5.4）。
+- **覆盖边界保留（不变）**：CI 只测出生点。关卡中段 / 高处 / 终点附近的 `drawCalls`
+  越线**不会被本断言抓住**，仍需发布前人工全关采样 `metrics()` 记录峰值（UAT，非 CI，
+  见 §5.4/§5.5）。任何新增可见对象的卡仍须在验收里写出新增 draw call 上界。
 
 ---
 
@@ -301,3 +317,4 @@ call（除非同时合并几何或改成实例化）。把「实例 ≤ 6」当�
 |---|---|---|---|
 | 1 | 2026-11-26 | 初版：D1/D2 选项与决策；V1–V8 约束、测量口径、失效处置；修订 ADR 0001 NFR-4/NFR-5 与 art-direction V3 的测量口径 | architect（#55） |
 | 2 | 2026-12-02 | 跟随 #58 退役修订：V2/V7 标记失效，V1 退回待落地并更新实测基线（111/88），采样口径去掉残影依赖，新增 §5.5 记录「退役带走门禁」的缺口 | owner（人工） |
+| 3 | 2026-12-02 | 状态转为 accepted；#66 落地 V1（drawCalls ≤ 120）与 V3（triangles ≤ 60,000）出生点浏览器断言（实测 111 / 5,688），新增 §5.6；V6（programs ≤ 6）因需契约 §8.2 / `metrics()` 增补而暂缓，单列后续 | dev（#66） |
