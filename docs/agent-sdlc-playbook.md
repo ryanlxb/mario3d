@@ -170,6 +170,8 @@ head -1 VERIFY.log          # 必须是 exit=0
 | `make verify` 时红时绿 | 浏览器测试对并行负载敏感 | 已用 `--test-concurrency=1` 固定；若仍抖动，重跑一次确认 |
 | worker 说通过但 main 上没有代码 | 验收 ≠ 交付 | 合并 PR；巡检会提醒“已验收未合并” |
 | 本地 `make verify` 突然红很多 | 本地 checkout 落后 `origin/main`，门卫查的是旧 `specs/` | `git pull --ff-only` 后重跑 |
+| 加了 ADR 后 `make verify` 红 | 仓库有契约测试：每份 ADR 必须同时写 `supersedes` 与 `被取代`/`superseded-by` | 补表头字段（照 ADR 0003 的格式） |
+| 自动化产物里有未提交的东西 | 保护规则会挡住清理，避免丢件 | 先 `git status` 看一眼，该提交的提交，再删工作区 |
 | 自动化全部静默不跑 | **Orca 一个窗口都没有**（全部关掉）→ 运行时报 `No Orca window was available` | 打开 Orca 窗口（留一个即可，可最小化）；这是硬前提 |
 | Orca 升级后会话断了 | 自动更新会重启进程 | 等升级完再派活；升级不丢 bot/automation |
 
@@ -187,6 +189,9 @@ head -1 VERIFY.log          # 必须是 exit=0
 8. ❌ 在 `specs/**/acceptance/**` 里改断言让测试通过（guard hook 也会拦）
 9. ❌ 验收完不合并，指望“它会自己进主干”
 10. ❌ 一个 bot 管多个项目 —— MEMORY 会串味
+11. ❌ **退役一张卡时不问「它守卫的约束现在由谁守」** —— #58 退役残影，顺手带走了仓库里唯一一条
+    `drawCalls` 断言，渲染预算从此无自动保护（ADR 0004 §5.5 记着）。退役清单必须多问一句：
+    这张卡的验收在保护什么？删掉后那条约束去哪了？
 
 ---
 
