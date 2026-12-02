@@ -4,18 +4,20 @@
 
 ## 这个项目是什么
 
-<!-- 一句话。不要写历史。 -->
+纯浏览器 3D 平台跳跃（原创低多边形）；确定性 120 Hz 模拟核 + three 渲染，无后端、无构建步骤。
 
 ## 命令
 
 | 用途 | 命令 |
 |---|---|
-| 构建 | `make build` |
-| 单测 | `make test` |
-| 验收（按卡） | `make verify CARD=<id>` |
-| 静态检查 | `make lint` |
+| 构建 | 无（纯静态 ESM，three 已 vendored；不存在 `make build`） |
+| 单测 + 验收（全量） | `make verify`（`tests/unit` + 所有 `specs/*/acceptance`） |
+| 验收（按卡） | `make verify CARD=<id>`（只跑 `specs/<id>/acceptance` + `tests/unit` 基线） |
+| 静态检查 | 无（`make lint` 目前是空实现；不存在真实 linter） |
+| 浏览器验收依赖 | 首次先跑 `scripts/setup-dev.sh`（安装 playwright + Chromium）；缺失时浏览器用例打印 SKIP 并继续 |
 
 `make verify` 必须：把 `exit=<code>` 写到 `VERIFY.log` 首行，退出码原样返回。
+`make test` 与 `make verify` 目前等价（都跑全量）。
 
 ## 铁律
 
