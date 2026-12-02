@@ -21,8 +21,9 @@
 //      now a failure.
 //   5. A bare import of anything other than `three` would break invariant I2/I6
 //      (zero external requests). Checked statically.
-//   6. main.js keeps a second copy of MAX_FRAME_DT (documented, deliberate);
-//      it must stay equal to the single source in src/sim/tuning.js.
+//   6. main.js once kept a second copy of MAX_FRAME_DT (documented, deliberate);
+//      it must now import the single source from src/sim/tuning.js and declare
+//      no copy of its own.
 //   7. An ADR without supersedes / superseded-by is never falsifiable.
 
 import test from 'node:test';
@@ -236,17 +237,24 @@ test('src/** imports only `three` and relative paths', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 6. The one documented single-source exception stays in sync.
+// 6. The single source is imported, never copied.
 // ---------------------------------------------------------------------------
 
-test('main.js MAX_FRAME_DT equals tuning.MAX_FRAME_DT', () => {
+test('main.js imports MAX_FRAME_DT from tuning.js instead of declaring it', () => {
   const main = read('src/main.js');
-  const match = main.match(/^const MAX_FRAME_DT = ([\d.]+);/m);
-  assert.ok(match, 'src/main.js no longer declares `const MAX_FRAME_DT = ...`');
-  assert.equal(
-    Number(match[1]),
-    tuning.MAX_FRAME_DT,
-    'main.js MAX_FRAME_DT drifted from src/sim/tuning.js',
+  assert.match(
+    main,
+    /import\s*\{[^}]*\bMAX_FRAME_DT\b[^}]*\}\s*from\s*'\.\/sim\/tuning\.js'/,
+    'src/main.js must import MAX_FRAME_DT from ./sim/tuning.js',
+  );
+  assert.doesNotMatch(
+    main,
+    /^const MAX_FRAME_DT = /m,
+    'src/main.js must not declare a local MAX_FRAME_DT copy',
+  );
+  assert.ok(
+    Number.isFinite(tuning.MAX_FRAME_DT),
+    'src/sim/tuning.js must export a numeric MAX_FRAME_DT',
   );
 });
 

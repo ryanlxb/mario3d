@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { createWorld, step, snapshot, drainEvents } from './sim/index.js';
+import { MAX_FRAME_DT } from './sim/tuning.js';
 import { createInputLatch } from './input/keys.js';
 import { createInputFrame } from './input/relative.js';
 import { createWorldView } from './render/scene.js';
@@ -21,10 +22,6 @@ import {
 import { createAudio } from './audio/index.js';
 
 const LEVEL_URL = './assets/levels/level1.json';
-// MAX_FRAME_DT also lives in src/sim/tuning.js (contract §6.1); duplicated here
-// only because main.js cannot import tuning values without pulling sim into the
-// render graph. Keep the two in sync.
-const MAX_FRAME_DT = 0.1;
 
 // How raw WASD is turned into world movement (ADR 0003). 'camera-relative' is
 // the shipping default; 'world-axis' restores the v2 semantics bit-for-bit
