@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# 验收入口：按 TESTS 清单跑 Node/Playwright；契约：VERIFY.log 首行 exit=<code>。
+# 验收入口：按 TESTS 清单 / CARD 作用域跑 Node/Playwright；契约：VERIFY.log 首行 exit=<code>。
+#
+# 用法：
+#   ./scripts/verify.sh               全量：tests/unit + 所有 specs/*/acceptance
+#   ./scripts/verify.sh               环境变量 CARD=<n> 只跑 specs/<n>/acceptance + tests/unit
+#   ./scripts/verify.sh               环境变量 TESTS="<文件...>" 只跑显式列出的文件
 #
 # 浏览器用例依赖 python3 的 playwright 包。工具链缺失时不硬失败：
 # runner 统一跳过浏览器用例并打印 SKIP 横幅，其余用例照常执行。
@@ -50,15 +55,39 @@ if [ -n "${TESTS:-}" ]; then
   for t in $TESTS; do
     select_file "$t"
   done
+  run_selected
 else
-  if compgen -G "tests/unit/*.test.js" >/dev/null; then
-    for f in tests/unit/*.test.js; do select_file "$f"; done
-  fi
-  if compgen -G "specs/*/acceptance/*.test.js" >/dev/null; then
-    for f in specs/*/acceptance/*.test.js; do select_file "$f"; done
+  if [ -n "${CARD:-}" ]; then
+    case "$CARD" in
+      *[!0-9]*)
+        echo "ERROR: CARD 必须是数字（收到 CARD='$CARD'）" | tee -a "$log"
+        code=1
+        ;;
+      *)
+        if [ ! -d "specs/$CARD/acceptance" ]; then
+          echo "ERROR: 找不到 specs/$CARD/acceptance/，无法按卡 CARD=$CARD 验收" | tee -a "$log"
+          code=1
+        else
+          if compgen -G "tests/unit/*.test.js" >/dev/null; then
+            for f in tests/unit/*.test.js; do select_file "$f"; done
+          fi
+          if compgen -G "specs/$CARD/acceptance/*.test.js" >/dev/null; then
+            for f in specs/"$CARD"/acceptance/*.test.js; do select_file "$f"; done
+          fi
+        fi
+        ;;
+    esac
+    run_selected
+  else
+    if compgen -G "tests/unit/*.test.js" >/dev/null; then
+      for f in tests/unit/*.test.js; do select_file "$f"; done
+    fi
+    if compgen -G "specs/*/acceptance/*.test.js" >/dev/null; then
+      for f in specs/*/acceptance/*.test.js; do select_file "$f"; done
+    fi
+    run_selected
   fi
 fi
-run_selected
 
 if [ "${#skipped[@]}" -gt 0 ]; then
   printf 'SKIP (playwright missing): %s\n' "${skipped[*]}" | tee -a "$log"

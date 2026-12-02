@@ -27,5 +27,9 @@ and a single `SKIP (playwright missing): <files>` line is printed.
 ## Verify
 
 ```bash
-make verify
+make verify            # tests/unit + every specs/*/acceptance
+make verify CARD=1     # tests/unit + specs/1/acceptance only
 ```
+
+`CARD=<n>` scopes acceptance to that card. If `specs/<n>/acceptance/` does not
+exist, verify fails with an explicit error instead of silently running nothing.
