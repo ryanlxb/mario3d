@@ -137,6 +137,8 @@ cd specs/<n>/acceptance && shasum -a 256 -c MANIFEST.sha256
 
 两个都过才算过。任一失败 → 打回 `agent:ready` 并写明哪条判据失败。
 
+浏览器验收用例依赖 `python3` + Playwright。开发机首次执行 `bash scripts/setup-dev.sh` 安装（`requirements-dev.txt` 声明版本并安装 Chromium）。工具链缺失时 runner 统一跳过浏览器用例，打印一行 `SKIP (playwright missing): <文件列表>`，其余用例通过则 `exit=0`。
+
 **不可自动化的部分**：纯视觉/体验判断（例如「看起来像不像角色」）。这类卡必须在 spec 里显式标 `human_gate`，验收时改成 `agent:blocked` 交人，不许猜。
 
 ---

@@ -1,0 +1,4 @@
+# 开发/验收所需的 Python 工具链。
+# 浏览器验收用例通过 python3 调用 Playwright（见 tests/unit/browser_*.py、
+# specs/*/acceptance/browser_*.py）。安装：bash scripts/setup-dev.sh
+playwright==1.52.0
