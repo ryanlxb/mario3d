@@ -1,0 +1,19 @@
+{
+  "parent": "",
+  "contracts": [],
+  "tasks": [
+    {
+      "id": "card_01M9SYRD47QWMPT3E1J1A7EXWD",
+      "title": "Add UAT scenario C marker comment",
+      "files": [
+        "styles.css"
+      ],
+      "acceptance": [
+        "acceptance/criteria.md"
+      ],
+      "deps": [],
+      "complexity": "normal",
+      "summary": "Add UAT scenario C marker comment：按卡上 3 条判据实现"
+    }
+  ]
+}

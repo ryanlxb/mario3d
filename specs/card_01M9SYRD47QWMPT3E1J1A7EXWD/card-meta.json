@@ -1,0 +1,10 @@
+{
+  "acceptance_dir": "specs/card_01M9SYRD47QWMPT3E1J1A7EXWD/acceptance",
+  "files": [
+    "styles.css"
+  ],
+  "parent": "card_01M9SYRD47QWMPT3E1J1A7EXWD",
+  "spec_dir": "specs/card_01M9SYRD47QWMPT3E1J1A7EXWD",
+  "task": "card_01M9SYRD47QWMPT3E1J1A7EXWD",
+  "verify_cmd": "make verify"
+}
