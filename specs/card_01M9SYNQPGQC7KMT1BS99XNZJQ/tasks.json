@@ -1,0 +1,19 @@
+{
+  "parent": "",
+  "contracts": [],
+  "tasks": [
+    {
+      "id": "card_01M9SYNQPGQC7KMT1BS99XNZJQ",
+      "title": "Add UAT scenario B marker comment",
+      "files": [
+        "README.md"
+      ],
+      "acceptance": [
+        "acceptance/criteria.md"
+      ],
+      "deps": [],
+      "complexity": "normal",
+      "summary": "Add UAT scenario B marker comment：按卡上 3 条判据实现"
+    }
+  ]
+}

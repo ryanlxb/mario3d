@@ -33,3 +33,5 @@ make verify CARD=1     # tests/unit + specs/1/acceptance only
 
 `CARD=<n>` scopes acceptance to that card. If `specs/<n>/acceptance/` does not
 exist, verify fails with an explicit error instead of silently running nothing.
+
+<!-- UAT scenario B marker -->

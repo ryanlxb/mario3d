@@ -1,0 +1,6 @@
+{
+  "gate": "push_gate",
+  "status": "full",
+  "reason": "targets 'main, 2>&1' not protected",
+  "ts": "2026-12-14T09:26:41+00:00"
+}

@@ -1,0 +1,10 @@
+{
+  "acceptance_dir": "specs/card_01M9SYNQPGQC7KMT1BS99XNZJQ/acceptance",
+  "files": [
+    "README.md"
+  ],
+  "parent": "card_01M9SYNQPGQC7KMT1BS99XNZJQ",
+  "spec_dir": "specs/card_01M9SYNQPGQC7KMT1BS99XNZJQ",
+  "task": "card_01M9SYNQPGQC7KMT1BS99XNZJQ",
+  "verify_cmd": "make verify"
+}
