@@ -1,0 +1,38 @@
+name: uat
+# G5 UAT dispatch-only workflow (STORY-202612135ed0ba02226d D2/D6).
+# Owner 人工通道添加到 mario3d main（guard 不放宽；平台 never push）。
+# 仅 workflow_dispatch 触发——禁 push 触发（agent-card workflow 曾与 worker 抢卡）。
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "PR number to verify (platform dispatch input, positive integer)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ inputs.pr_number }}/head
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install deps
+        run: npm ci
+      - name: Verify (full suite; browser cases SKIP without playwright)
+        run: make verify
+      - name: Upload VERIFY.log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-log
+          path: VERIFY.log
