@@ -1,0 +1,19 @@
+{
+  "parent": "",
+  "contracts": [],
+  "tasks": [
+    {
+      "id": "card_01M9SV0Z612YFMYESDRG9D38JA",
+      "title": "Add UAT pilot marker comment",
+      "files": [
+        "index.html"
+      ],
+      "acceptance": [
+        "acceptance/criteria.md"
+      ],
+      "deps": [],
+      "complexity": "normal",
+      "summary": "Add UAT pilot marker comment：按卡上 3 条判据实现"
+    }
+  ]
+}
