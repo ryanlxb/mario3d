@@ -1,5 +1,7 @@
 # mario3d
 
+> Hello and welcome to mario3d!
+
 Browser-only 3D platformer (Mario-style, original low-poly assets).
 
 ## Run

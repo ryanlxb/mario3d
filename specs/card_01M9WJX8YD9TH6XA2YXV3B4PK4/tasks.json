@@ -1,0 +1,19 @@
+{
+  "parent": "",
+  "contracts": [],
+  "tasks": [
+    {
+      "id": "card_01M9WJX8YD9TH6XA2YXV3B4PK4",
+      "title": "Add greeting banner to README",
+      "files": [
+        "README.md"
+      ],
+      "acceptance": [
+        "acceptance/criteria.md"
+      ],
+      "deps": [],
+      "complexity": "normal",
+      "summary": "Add greeting banner to README：按卡上 1 条判据实现"
+    }
+  ]
+}
