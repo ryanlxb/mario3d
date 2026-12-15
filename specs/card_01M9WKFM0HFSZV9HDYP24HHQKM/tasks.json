@@ -1,0 +1,19 @@
+{
+  "parent": "",
+  "contracts": [],
+  "tasks": [
+    {
+      "id": "card_01M9WKFM0HFSZV9HDYP24HHQKM",
+      "title": "Add license note to README",
+      "files": [
+        "README.md"
+      ],
+      "acceptance": [
+        "acceptance/criteria.md"
+      ],
+      "deps": [],
+      "complexity": "normal",
+      "summary": "Add license note to README：按卡上 1 条判据实现"
+    }
+  ]
+}
